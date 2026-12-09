@@ -1,0 +1,95 @@
+{% extends "layout.html" %}
+{% block page_title %}{{ T.edit }} Device{% endblock %}
+{% block content %}
+<div class="card" style="max-width:640px;">
+  <div class="card-header-row">
+    <div class="card-title">{{ T.edit }} — {{ device.name }}</div>
+    <a href="{{ url_for('devices.devices_page') }}" class="btn-sm btn-ghost">← {{ T.back }}</a>
+  </div>
+  <form method="post" action="{{ url_for('devices.device_edit', device_id=device.id) }}">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+      <div class="form-row">
+        <label class="form-label">{{ T.name }}</label>
+        <input name="name" class="form-control" value="{{ device.name }}" required>
+      </div>
+      <div class="form-row">
+        <label class="form-label">{{ T.ip_address }}</label>
+        <input name="ip" class="form-control" value="{{ device.ip }}" required>
+      </div>
+      <div class="form-row">
+        <label class="form-label">{{ T.username }}</label>
+        <input name="username" class="form-control" value="{{ device.username or '' }}">
+      </div>
+      <div class="form-row">
+        <label class="form-label">{{ T.password }} <span style="color:var(--muted);font-size:11px;">{{ T.leave_blank_keep_current }}</span></label>
+        <input type="password" name="password" class="form-control">
+      </div>
+      <div class="form-row">
+        <label class="form-label">{{ T.status }}</label>
+        <select name="active" class="form-select">
+          <option value="1" {% if device.active %}selected{% endif %}>{{ T.active }}</option>
+          <option value="0" {% if not device.active %}selected{% endif %}>{{ T.inactive }}</option>
+        </select>
+      </div>
+      <div class="form-row" style="grid-column:1 / -1;">
+        <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;">
+          <input type="checkbox" name="push_only" value="1" {% if device.push_only %}checked{% endif %} style="margin-top:3px;">
+          <span>
+            <strong>{{ T.push_only_label }}</strong><br>
+            <span style="color:var(--muted);font-size:12px;">{{ T.push_only_help }}</span>
+          </span>
+        </label>
+      </div>
+    </div>
+    <button class="btn-sm btn-success" type="submit"><i class="bi bi-check-lg"></i> {{ T.save }}</button>
+  </form>
+</div>
+
+<div class="card" style="max-width:640px;margin-top:16px;">
+  <div class="card-header-row">
+    <div class="card-title"><i class="bi bi-broadcast"></i> {{ T.hik_push_title }}</div>
+  </div>
+  <p style="color:var(--muted);font-size:13px;margin-top:0;">{{ T.push_intro }}</p>
+
+  {% if push_path %}
+    <div class="form-row">
+      <label class="form-label">{{ T.push_full_url }}</label>
+      <input class="form-control" readonly value="https://{{ push_host }}{{ push_path }}" onclick="this.select()" style="font-family:monospace;font-size:12px;">
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:13px;margin-bottom:12px;">
+      <div><span style="color:var(--muted);">{{ T.push_dev_host }}</span><br><code>{{ push_host.split(':')[0] }}</code></div>
+      <div><span style="color:var(--muted);">{{ T.push_dev_port }}</span><br><code>443 (HTTPS) / 80 (HTTP)</code></div>
+      <div style="grid-column:1 / -1;"><span style="color:var(--muted);">{{ T.push_dev_url }}</span><br><code style="word-break:break-all;">{{ push_path }}</code></div>
+    </div>
+    <div style="font-size:13px;margin-bottom:12px;">
+      <span style="color:var(--muted);">{{ T.push_last_contact }}:</span> {{ device.last_push_at or '—' }}
+      &nbsp;·&nbsp;
+      <span style="color:var(--muted);">{{ T.push_last_event }}:</span> {{ device.last_push_event_at or '—' }}
+    </div>
+  {% endif %}
+
+  <form method="post" action="{{ url_for('devices.device_push_token', device_id=device.id) }}"
+        {% if push_path %}onsubmit="return confirm('{{ T.push_regen_confirm }}');"{% endif %}>
+    <button class="btn-sm {% if push_path %}btn-ghost{% else %}btn-success{% endif %}" type="submit">
+      <i class="bi bi-key"></i> {% if push_path %}{{ T.push_regen }}{% else %}{{ T.push_generate }}{% endif %}
+    </button>
+  </form>
+
+  {% if push_log %}
+    <div class="card-title" style="margin-top:18px;font-size:14px;">{{ T.push_recent }}</div>
+    <div style="max-height:320px;overflow:auto;font-size:12px;">
+      <table class="table" style="width:100%;">
+        <tbody>
+        {% for r in push_log %}
+          <tr title="{{ r.raw[:600] }}">
+            <td style="white-space:nowrap;">{{ r.received_at }}</td>
+            <td>{{ r.event_type or '—' }}</td>
+            <td><code>{{ r.result }}</code></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}
