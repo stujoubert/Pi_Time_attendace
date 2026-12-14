@@ -12,6 +12,29 @@
 </form>
 {% endblock %}
 {% block content %}
+{% if id_conflicts %}
+<div class="card" style="border-left:3px solid var(--danger,#e11d48);margin-bottom:12px;">
+  <div class="card-title"><i class="bi bi-exclamation-triangle-fill"></i> {{ T.id_conflict_title }}</div>
+  <p style="color:var(--muted);font-size:13px;margin:4px 0 10px;">{{ T.id_conflict_help }}</p>
+  <table style="width:100%;font-size:13px;border-collapse:collapse;">
+    <thead><tr style="text-align:left;color:var(--muted);">
+      <th style="padding:4px 6px;">ID</th><th style="padding:4px 6px;">{{ T.id_conflict_names }}</th>
+    </tr></thead>
+    <tbody>
+    {% for c in id_conflicts %}
+      <tr style="border-top:1px solid var(--border);">
+        <td style="padding:6px;font-family:var(--mono);vertical-align:top;"><strong>{{ c.employee_id }}</strong></td>
+        <td style="padding:6px;">
+          {% for v in c.variants %}
+            <div>{{ v.name }}{% if v.devices %} <span style="color:var(--muted);">— {{ v.devices|join(', ') }}</span>{% endif %}</div>
+          {% endfor %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
 <style>
 .hide-xs { display:inline; }
 @media(max-width:480px){ .hide-xs { display:none; } }

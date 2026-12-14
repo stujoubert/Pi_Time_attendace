@@ -159,6 +159,13 @@ def _ensure_columns():
         if not row:
             cur.execute("INSERT INTO devices (name, ip, active) VALUES ('Teléfono', 'phone', 0)")
 
+        # Hikvision HTTP push (offsite server): token, push-only flag, push log
+        try:
+            from services.hik_push import ensure_schema as _hik_push_schema
+            _hik_push_schema(cur)
+        except Exception as _e:
+            print(f"[WARN] hik_push schema: {_e}")
+
         conn.commit()
         conn.close()
     except Exception:

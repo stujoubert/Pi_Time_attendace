@@ -13,8 +13,12 @@
         <input class="form-control" value="{{ user.employee_id }}" disabled>
       </div>
       <div class="form-row">
-        <label class="form-label">{{ T.name }}</label>
-        <input name="name" class="form-control" value="{{ user.name }}" required>
+        <label class="form-label">{{ T.reg_first_name }}</label>
+        <input name="first_name" class="form-control" value="{{ first_name }}" required>
+      </div>
+      <div class="form-row">
+        <label class="form-label">{{ T.reg_last_name }}</label>
+        <input name="last_name" class="form-control" value="{{ last_name }}">
       </div>
       <div class="form-row">
         <label class="form-label">{{ T.department }}</label>
@@ -25,7 +29,79 @@
           {% endfor %}
         </select>
       </div>
+      <div class="form-row">
+        <label class="form-label">{{ T.usr_position }}</label>
+        <input name="position" class="form-control" value="{{ user.position or '' }}">
+      </div>
+      <div class="form-row">
+        <label class="form-label">{{ T.reg_email_label }}</label>
+        <input type="email" name="email" class="form-control" value="{{ email_value }}">
+      </div>
+      <div class="form-row">
+        <label class="form-label">{{ T.usr_phone }}</label>
+        <input type="tel" name="phone" class="form-control" value="{{ user.phone or '' }}">
+      </div>
+      <div class="form-row">
+        <label class="form-label">{{ T.usr_hire_date }}</label>
+        <input type="date" name="hire_date" class="form-control" value="{{ user.hire_date or '' }}">
+      </div>
+      <div class="form-row">
+        <label class="form-label">{{ T.usr_schedule }}</label>
+        <select name="template_id" class="form-select">
+          <option value="">{{ T.no_schedule if T.no_schedule else 'No schedule' }}</option>
+          {% for t in templates %}
+          <option value="{{ t.id }}" {% if cur_tmpl_id == t.id %}selected{% endif %}>{{ t.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-row">
+        <label class="form-label">{{ T.usr_site if T.usr_site else 'Assigned site (obra)' }}</label>
+        <select name="default_site_id" class="form-select">
+          <option value="">{{ T.usr_site_none if T.usr_site_none else 'No assigned site' }}</option>
+          {% for s in sites %}
+          <option value="{{ s.id }}" {% if cur_site_id == s.id %}selected{% endif %}>{{ s.name }}</option>
+          {% endfor %}
+        </select>
+        <div style="color:var(--muted);font-size:11px;margin-top:4px;">{{ T.usr_site_hint if T.usr_site_hint else 'Default / home site. Employees who rotate still check in at wherever they are.' }}</div>
+      </div>
+      {% if linked %}
+      <div class="form-row">
+        <label class="form-label">{{ T.username }}</label>
+        <input class="form-control" name="username" value="{{ linked.username }}"
+               autocapitalize="none" autocomplete="off" spellcheck="false"
+               style="font-family:ui-monospace,Menlo,monospace;">
+        <div style="color:var(--muted);font-size:11px;margin-top:4px;">{{ T.username_edit_hint if T.username_edit_hint else 'The name this person types to log in. Must be unique.' }}</div>
+      </div>
+      <div class="form-row">
+        <label class="form-label">{{ T.role }}</label>
+        <select name="account_role" class="form-select">
+          <option value="viewer"  {% if linked.role=='viewer'  %}selected{% endif %}>{{ T.role_viewer }}</option>
+          <option value="manager" {% if linked.role=='manager' %}selected{% endif %}>{{ T.role_manager }}</option>
+          <option value="admin"   {% if linked.role=='admin'   %}selected{% endif %}>{{ T.role_admin }}</option>
+          <option value="employee" {% if linked.role=='employee' %}selected{% endif %}>{{ T.role_employee if T.role_employee else 'Employee' }}</option>
+          <option value="foreman" {% if linked.role=='foreman' %}selected{% endif %}>{{ T.role_foreman if T.role_foreman else 'Foreman' }}</option>
+        </select>
+      </div>
+      {% endif %}
     </div>
+    {% if linked %}
+    <div style="background:var(--bg);border-radius:8px;padding:10px 12px;margin-bottom:14px;font-size:12px;color:var(--muted);">
+      <i class="bi bi-link-45deg"></i> {{ T.usr_linked_account }} <b>{{ linked.username }}</b> — {{ T.usr_linked_help }}
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px;font-size:12.5px;">
+      {% if consent %}
+      <span style="color:#16a34a;font-weight:600;"><i class="bi bi-shield-check"></i> {{ T.consent_signed if T.consent_signed else 'Consent signed' }}</span>
+      <span style="color:var(--muted);">— {{ consent.accepted_at[:10] if consent.accepted_at else '' }}{% if consent.signature %} · {{ consent.signature }}{% endif %}</span>
+      {% else %}
+      <span style="color:#b45309;font-weight:600;"><i class="bi bi-shield-exclamation"></i> {{ T.consent_pending if T.consent_pending else 'Consent pending' }}</span>
+      {% endif %}
+    </div>
+    {% else %}
+    <div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;padding:10px 12px;margin-bottom:14px;font-size:12.5px;color:#92400E;">
+      <i class="bi bi-person-dash"></i> {{ T.usr_no_login or 'This person has no login yet.' }}
+      {{ T.usr_no_login_hint or 'Create one with “Create login” on the Employees list.' }}
+    </div>
+    {% endif %}
     <div class="form-row" style="margin-bottom:12px;">
       <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
         <input type="checkbox" name="requires_production" value="1"
@@ -37,7 +113,115 @@
         {{ T.usr_requires_production_help if T.usr_requires_production_help else 'When on, this employee\'s paid time starts at their production-floor punch, not the entrance gate. The entrance punch is still recorded.' }}
       </div>
     </div>
+    </div>
     <button class="btn-sm btn-success" type="submit"><i class="bi bi-check-lg"></i> {{ T.save }}</button>
   </form>
+
+  <div style="border-top:1px solid var(--border, #e5e7eb);margin-top:18px;padding-top:14px;">
+    <div class="card-title" style="font-size:15px;margin-bottom:4px;">
+      <i class="bi bi-umbrella"></i> {{ T.vac_title if T.vac_title else 'Vacation' }}
+    </div>
+    <div style="font-size:0.78em;color:#888;margin-bottom:10px;">
+      {{ T.vac_help if T.vac_help else 'Mark this employee as on vacation for a date range. Their row stays on the payroll cut and those days show VAC.' }}
+    </div>
+    {% if vacations %}
+    <div style="margin-bottom:12px;">
+      {% for v in vacations %}
+      <div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid #f1f3f5;">
+        <i class="bi bi-calendar-range" style="color:#0d6efd;"></i>
+        <div style="flex:1;min-width:0;">
+          <div style="font-weight:600;font-size:0.9em;">{{ v.start_date }} → {{ v.end_date }}</div>
+          {% if v.note %}<div style="font-size:0.74em;color:#999;">{{ v.note }}</div>{% endif %}
+        </div>
+        <form method="post" action="{{ url_for('users.users_vacation_delete', req_id=v.id) }}" style="margin:0;"
+              onsubmit="return confirm('{{ T.vac_delete_confirm if T.vac_delete_confirm else 'Remove this vacation?' }}');">
+          <button class="btn-sm btn-ghost" type="submit" style="color:#b91c1c;" title="{{ T.vac_delete if T.vac_delete else 'Remove' }}"><i class="bi bi-trash"></i></button>
+        </form>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div style="color:#aaa;font-size:0.88em;margin-bottom:12px;">{{ T.vac_none if T.vac_none else 'No vacation on file.' }}</div>
+    {% endif %}
+    <form method="post" action="{{ url_for('users.users_vacation_add', emp_id=user.employee_id) }}"
+          style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;background:var(--bg);border-radius:8px;padding:10px 12px;">
+      <div>
+        <label class="form-label" style="font-size:0.75em;">{{ T.vac_from if T.vac_from else 'From' }}</label>
+        <input type="date" name="start_date" class="form-control" style="padding:6px 8px;" required>
+      </div>
+      <div>
+        <label class="form-label" style="font-size:0.75em;">{{ T.vac_to if T.vac_to else 'To' }}</label>
+        <input type="date" name="end_date" class="form-control" style="padding:6px 8px;" required>
+      </div>
+      <input name="note" class="form-control" style="flex:1;min-width:120px;padding:6px 8px;"
+             placeholder="{{ T.vac_note if T.vac_note else 'Note (optional)' }}">
+      <button class="btn-sm btn-success" type="submit"><i class="bi bi-plus-lg"></i> {{ T.vac_add if T.vac_add else 'Add vacation' }}</button>
+    </form>
+  </div>
+
+  <div style="border-top:1px solid var(--border, #e5e7eb);margin-top:18px;padding-top:14px;">
+    <div class="card-title" style="font-size:15px;margin-bottom:4px;">
+      <i class="bi bi-folder2-open"></i> {{ T.exp_title if T.exp_title else 'Employee file' }}
+    </div>
+    <div style="font-size:0.78em;color:#888;margin-bottom:10px;">
+      {{ T.exp_help if T.exp_help else 'Contracts, ID, authorized schedule, etc. PDF, JPG or PNG — max 4 MB each.' }}
+    </div>
+    {% if docs %}
+    <div style="margin-bottom:12px;">
+      {% for d in docs %}
+      <div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #f1f3f5;">
+        <i class="bi {{ 'bi-file-earmark-pdf' if d.content_type == 'application/pdf' else 'bi-file-earmark-image' }}"
+           style="font-size:1.3em;color:#64748b;"></i>
+        <div style="flex:1;min-width:0;">
+          <div style="font-weight:600;">{{ doctype_labels.get(d.doc_type, d.doc_type) if doctype_labels else d.doc_type }}</div>
+          <div style="font-size:0.74em;color:#999;">
+            {%- if d.title %}{{ d.title }} · {% endif -%}
+            {{ d.uploaded_at[:10] if d.uploaded_at else '' }}
+          </div>
+        </div>
+        <a href="{{ url_for('users.users_docs_view', doc_id=d.id) }}" target="_blank"
+           class="btn-sm btn-ghost" style="border:1px solid var(--border,#e5e7eb);" title="{{ T.exp_view if T.exp_view else 'View' }}">
+          <i class="bi bi-eye"></i>
+        </a>
+        <form method="post" action="{{ url_for('users.users_docs_delete', doc_id=d.id) }}" style="margin:0;"
+              onsubmit="return confirm('{{ T.exp_delete_confirm if T.exp_delete_confirm else 'Remove this document?' }}');">
+          <button class="btn-sm btn-ghost" type="submit" style="color:#b91c1c;" title="{{ T.exp_delete if T.exp_delete else 'Delete' }}">
+            <i class="bi bi-trash"></i>
+          </button>
+        </form>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div style="color:#aaa;font-size:0.88em;margin-bottom:12px;">{{ T.exp_none if T.exp_none else 'No documents yet.' }}</div>
+    {% endif %}
+
+    <form method="post" action="{{ url_for('users.users_docs_add', emp_id=user.employee_id) }}"
+          enctype="multipart/form-data"
+          style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--bg);border-radius:8px;padding:10px 12px;">
+      <select name="doc_type" class="form-select" style="width:auto;padding:6px 8px;">
+        {% for key, label in doctype_choices %}
+        <option value="{{ key }}">{{ label }}</option>
+        {% endfor %}
+      </select>
+      <input name="title" class="form-control" style="width:160px;padding:6px 8px;"
+             placeholder="{{ T.exp_label_opt if T.exp_label_opt else 'Label (optional)' }}">
+      <input type="file" name="doc" accept="application/pdf,.pdf,image/jpeg,.jpg,.jpeg,image/png,.png"
+             class="form-control" style="padding:5px;flex:1;min-width:150px;" required>
+      <button class="btn-sm btn-success" type="submit"><i class="bi bi-upload"></i> {{ T.exp_upload if T.exp_upload else 'Upload' }}</button>
+    </form>
+  </div>
+  {% if linked %}
+  <div style="border-top:1px solid var(--border, #e5e7eb);margin-top:18px;padding-top:14px;">
+    <form method="post" action="{{ url_for('users.users_reset_password', emp_id=user.employee_id) }}"
+          onsubmit="return confirm('{{ T.reset_password_confirm if T.reset_password_confirm else 'Reset this password to the default?' }}');">
+      <button class="btn-sm" type="submit"
+              style="background:#b45309;color:#fff;border:none;">
+        <i class="bi bi-key"></i> {{ T.reset_password if T.reset_password else 'Reset password' }}
+      </button>
+      <div style="color:var(--muted);font-size:11px;margin-top:6px;">{{ T.reset_password_hint if T.reset_password_hint else 'Sets the password back to the default and forces a change at next login.' }}</div>
+    </form>
+  </div>
+  {% endif %}
 </div>
 {% endblock %}

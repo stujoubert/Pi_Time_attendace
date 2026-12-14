@@ -53,10 +53,33 @@ def _enforce_password_change():
     from flask import request as _rq
     if not session.get("must_change_password"):
         return None
-    allowed = {"holidays.change_password", "auth.logout", "static"}
+    # set_language must stay reachable so a user forced to change their password
+    # can still switch the interface language first.
+    allowed = {"holidays.change_password", "auth.logout", "static", "misc.set_language"}
     if _rq.endpoint in allowed or _rq.endpoint is None:
         return None
     return redirect(url_for("holidays.change_password"))
+
+
+@app.before_request
+def _enforce_consent():
+    """Logged-in users must accept the biometric/privacy consent once before
+    reaching the rest of the app. Password change (above) takes precedence."""
+    from flask import request as _rq
+    if not session.get("account_id"):
+        return None
+    if session.get("must_change_password"):
+        return None
+    if session.get("consent_ok"):
+        return None
+    allowed = {"auth.consent", "auth.consent_submit", "auth.logout", "static", "misc.set_language"}
+    if _rq.endpoint in allowed or _rq.endpoint is None:
+        return None
+    from routes.auth import has_consent
+    if has_consent(session.get("account_id")):
+        session["consent_ok"] = True
+        return None
+    return redirect(url_for("auth.consent"))
 
 
 @app.after_request
@@ -82,7 +105,9 @@ def security_headers(response):
         "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://fonts.googleapis.com; "
         "font-src 'self' https://cdn.jsdelivr.net https://fonts.gstatic.com data:; "
         "img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org; "
-        "connect-src 'self' https://tile.openstreetmap.org https://*.tile.openstreetmap.org; "
+        "connect-src 'self' https://tile.openstreetmap.org https://*.tile.openstreetmap.org "
+        "https://nominatim.openstreetmap.org "
+        "https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; "
         "frame-ancestors 'self'; "
         "base-uri 'self'; "
         "form-action 'self'"
@@ -139,6 +164,10 @@ from routes.payroll_mx    import bp as nomina_bp
 from routes.holidays      import bp as holidays_bp
 from routes.noi_export    import bp as noi_export_bp
 from routes.gps           import bp as gps_bp
+from routes.push          import bp as push_bp
+from routes.hik_push      import bp as hik_push_bp
+from routes.manual_hours  import bp as manual_hours_bp
+from routes.backup        import bp as backup_bp
 
 app.register_blueprint(auth_bp)
 app.register_blueprint(attendance_bp)
@@ -157,6 +186,10 @@ app.register_blueprint(nomina_bp)
 app.register_blueprint(holidays_bp)
 app.register_blueprint(noi_export_bp)
 app.register_blueprint(gps_bp)
+app.register_blueprint(push_bp)
+app.register_blueprint(hik_push_bp)
+app.register_blueprint(manual_hours_bp)
+app.register_blueprint(backup_bp)
 
 @app.route("/")
 def index():

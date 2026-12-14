@@ -1,0 +1,115 @@
+{% extends "layout.html" %}
+{% block page_title %}{{ T.consent_title if T.consent_title else 'Consent' }}{% endblock %}
+{% block content %}
+<div class="card" style="max-width:720px;margin:0 auto;">
+  <div class="card-title" style="margin-bottom:6px;">{{ T.consent_title if T.consent_title else 'Consent' }}</div>
+  <div style="font-size:0.82em;color:#888;margin-bottom:12px;">
+    {{ T.consent_intro if T.consent_intro else 'Please read and sign the following consent to continue using the system. You only need to do this once.' }}
+  </div>
+
+  <div style="max-height:46vh;overflow-y:auto;border:1px solid #e5e7eb;border-radius:8px;padding:16px 18px;background:#fff;font-size:0.86em;line-height:1.5;color:#333;">
+    <h2 style="font-size:1.1em;text-align:center;margin:0 0 2px;">{{ c_title }}</h2>
+    <div style="text-align:center;font-size:0.8em;color:#999;margin-bottom:12px;">v{{ consent_version }}</div>
+    {% for blk in c_blocks %}
+      {% if blk.h %}<h3 style="font-size:1em;margin:14px 0 4px;">{{ blk.h }}</h3>{% endif %}
+      {% if blk.p %}<p>{{ blk.p | safe }}</p>{% endif %}
+      {% if blk.ul %}
+      <ul style="margin:6px 0 6px 18px;">
+        {% for item in blk.ul %}<li>{{ item | safe }}</li>{% endfor %}
+      </ul>
+      {% endif %}
+    {% endfor %}
+  </div>
+
+  <form id="consent-form" method="post" action="{{ url_for('auth.consent_submit') }}" style="margin-top:16px;">
+    <label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;margin-bottom:14px;font-weight:600;">
+      <input type="checkbox" id="agree" name="agree" value="1" required style="width:18px;height:18px;margin-top:2px;flex-shrink:0;">
+      <span>{{ T.consent_agree if T.consent_agree else 'I have read and accept the privacy notice and give my express consent.' }}</span>
+    </label>
+    <div class="form-row" style="margin-bottom:14px;">
+      <label class="form-label">{{ T.consent_name_label if T.consent_name_label else 'Full name (print)' }}</label>
+      <input name="signature" id="consent-name" class="form-control" required value="{{ signature_default }}"
+             placeholder="{{ T.consent_sign_ph if T.consent_sign_ph else 'Full name' }}"
+             style="max-width:360px;">
+    </div>
+
+    <div class="form-row" style="margin-bottom:16px;">
+      <label class="form-label">{{ T.consent_sign_draw if T.consent_sign_draw else 'Signature — sign with your finger' }}</label>
+      <div style="position:relative;border:1px dashed #cbd5e1;border-radius:10px;background:#fff;touch-action:none;">
+        <canvas id="sigpad" style="display:block;width:100%;height:180px;border-radius:10px;"></canvas>
+        <span id="sig-hint" style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:#cbd5e1;font-size:0.9em;pointer-events:none;">
+          {{ T.consent_sign_here if T.consent_sign_here else 'Sign here' }}
+        </span>
+      </div>
+      <div style="display:flex;justify-content:flex-end;margin-top:6px;">
+        <button type="button" id="sig-clear" class="btn-sm btn-ghost" style="font-size:12px;">
+          <i class="bi bi-eraser"></i> {{ T.consent_sign_clear if T.consent_sign_clear else 'Clear' }}
+        </button>
+      </div>
+      <input type="hidden" name="signature_image" id="signature_image">
+    </div>
+
+    <button type="submit" id="consent-submit"
+            style="width:100%;padding:15px;border:none;border-radius:10px;cursor:pointer;
+                   background:#16a34a;color:#fff;font-size:17px;font-weight:700;
+                   display:flex;align-items:center;justify-content:center;gap:9px;box-shadow:0 2px 6px rgba(22,163,74,.3);">
+      <i class="bi bi-check2-circle" style="font-size:1.2em;"></i> {{ T.consent_accept_btn if T.consent_accept_btn else 'Accept and sign' }}
+    </button>
+    <div style="text-align:center;margin-top:12px;">
+      <a href="{{ url_for('auth.logout') }}" style="font-size:0.85em;color:#6B7280;">{{ T.logout if T.logout else 'Sign out' }}</a>
+    </div>
+  </form>
+
+  <script>
+  (function(){
+    var canvas = document.getElementById('sigpad');
+    var hint   = document.getElementById('sig-hint');
+    var hidden = document.getElementById('signature_image');
+    var ctx = canvas.getContext('2d');
+    var drawing = false, dirty = false, last = null;
+
+    function fit(){
+      var ratio = window.devicePixelRatio || 1;
+      var rect = canvas.getBoundingClientRect();
+      canvas.width  = Math.round(rect.width  * ratio);
+      canvas.height = Math.round(rect.height * ratio);
+      ctx.setTransform(ratio,0,0,ratio,0,0);
+      ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.strokeStyle = '#111827';
+    }
+    setTimeout(fit, 30);
+    window.addEventListener('resize', function(){ var d=dirty; fit(); dirty=d; });
+
+    function pos(e){
+      var rect = canvas.getBoundingClientRect();
+      var t = e.touches ? e.touches[0] : e;
+      return { x: t.clientX - rect.left, y: t.clientY - rect.top };
+    }
+    function start(e){ drawing=true; last=pos(e); if(!dirty){dirty=true; hint.style.display='none';} e.preventDefault(); }
+    function move(e){ if(!drawing) return; var p=pos(e); ctx.beginPath(); ctx.moveTo(last.x,last.y); ctx.lineTo(p.x,p.y); ctx.stroke(); last=p; e.preventDefault(); }
+    function end(e){ drawing=false; }
+
+    canvas.addEventListener('mousedown', start); canvas.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', end);
+    canvas.addEventListener('touchstart', start, {passive:false});
+    canvas.addEventListener('touchmove', move, {passive:false});
+    canvas.addEventListener('touchend', end);
+
+    document.getElementById('sig-clear').addEventListener('click', function(){
+      ctx.clearRect(0,0,canvas.width,canvas.height); dirty=false; hint.style.display='';
+    });
+
+    document.getElementById('consent-form').addEventListener('submit', function(e){
+      if(!document.getElementById('agree').checked){ e.preventDefault(); return; }
+      if(!document.getElementById('consent-name').value.trim()){ e.preventDefault(); return; }
+      if(!dirty){
+        e.preventDefault();
+        alert('{{ T.consent_sign_required if T.consent_sign_required else "Please sign in the box before continuing." }}');
+        return;
+      }
+      hidden.value = canvas.toDataURL('image/png');
+    });
+  })();
+  </script>
+</div>
+{% endblock %}

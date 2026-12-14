@@ -289,6 +289,7 @@ def upload_face(emp_id):
 # ── Serve face image ──────────────────────────────────────────────────────────
 
 @bp.route("/img/<emp_id>")
+@login_required
 def face_image(emp_id):
     data = get_face_bytes(emp_id)
     if not data:
@@ -300,6 +301,72 @@ def face_image(emp_id):
         return send_file(io.BytesIO(placeholder), mimetype="image/png")
     return send_file(io.BytesIO(data), mimetype="image/jpeg",
                      max_age=3600, conditional=True)
+
+
+# ── Download face(s) to PC ──────────────────────────────────────────────────────
+
+def _safe_name(s: str) -> str:
+    """Make a string safe for a filename."""
+    keep = [c if (c.isalnum() or c in " -_") else "_" for c in (s or "")]
+    return "".join(keep).strip().replace("  ", " ") or "user"
+
+
+@bp.route("/download/<emp_id>")
+@login_required
+@role_required("admin", "manager")
+def download_face(emp_id):
+    """Download a single employee's face image to the browser/PC."""
+    data = get_face_bytes(emp_id)
+    if not data:
+        flash("No local photo for that employee", "warning")
+        return redirect(request.referrer or url_for("faces.faces_overview"))
+
+    conn = get_conn()
+    u = conn.execute("SELECT name FROM users WHERE employee_id=?", (emp_id,)).fetchone()
+    conn.close()
+    label = f"{emp_id}_{_safe_name(u['name'])}" if u and u["name"] else str(emp_id)
+
+    return send_file(io.BytesIO(data), mimetype="image/jpeg",
+                     as_attachment=True, download_name=f"{label}.jpg")
+
+
+@bp.route("/download-all")
+@login_required
+@role_required("admin", "manager")
+def download_all_faces():
+    """Zip every locally-stored face image and send it to the PC."""
+    import zipfile
+    from datetime import datetime
+
+    users = list_user_faces()
+    conn = get_conn()
+    names = {str(r["employee_id"]): r["name"]
+             for r in conn.execute("SELECT employee_id, name FROM users").fetchall()}
+    conn.close()
+
+    buf = io.BytesIO()
+    count = 0
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for u in users:
+            if not u.get("has_local"):
+                continue
+            emp = str(u["employee_id"])
+            data = get_face_bytes(emp)
+            if not data:
+                continue
+            nm = names.get(emp, "")
+            label = f"{emp}_{_safe_name(nm)}" if nm else emp
+            zf.writestr(f"{label}.jpg", data)
+            count += 1
+
+    if count == 0:
+        flash("No local face photos to download yet", "warning")
+        return redirect(request.referrer or url_for("faces.faces_overview"))
+
+    buf.seek(0)
+    fname = f"faces_{datetime.now().strftime('%Y%m%d')}_{count}.zip"
+    return send_file(buf, mimetype="application/zip",
+                     as_attachment=True, download_name=fname)
 
 
 # ── Delete face ───────────────────────────────────────────────────────────────

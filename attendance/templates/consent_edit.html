@@ -1,0 +1,48 @@
+{% extends "layout.html" %}
+{% block page_title %}{{ T.consent_edit_title if T.consent_edit_title else 'Consent text' }}{% endblock %}
+{% block content %}
+<div class="card" style="max-width:820px;">
+  <div class="card-header-row">
+    <div class="card-title">{{ T.consent_edit_title if T.consent_edit_title else 'Consent text' }}</div>
+    <a href="{{ url_for('company.company_settings') }}" class="btn-sm btn-ghost">← {{ T.back if T.back else 'Back' }}</a>
+  </div>
+
+  <div style="font-size:0.85em;color:#666;margin-bottom:12px;line-height:1.5;">
+    {{ T.consent_edit_help if T.consent_edit_help else 'Edit the privacy/biometric consent shown to staff — for example, your company name. When you save a change, everyone is asked to sign the updated notice once.' }}
+  </div>
+
+  <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;font-size:0.82em;">
+    <span style="background:var(--bg);border-radius:7px;padding:4px 10px;">
+      {{ T.consent_edit_version if T.consent_edit_version else 'Current version' }}: <b>{{ consent_version }}</b>
+    </span>
+    {% if is_customized %}
+    <span style="color:#16a34a;font-weight:600;"><i class="bi bi-pencil-square"></i> {{ T.consent_edit_custom if T.consent_edit_custom else 'Customized' }}</span>
+    {% else %}
+    <span style="color:#888;">{{ T.consent_edit_default if T.consent_edit_default else 'Default text' }}</span>
+    {% endif %}
+  </div>
+
+  <div style="background:#F8FAFC;border:1px solid #e5e7eb;border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:0.76em;color:#64748b;line-height:1.6;">
+    <b>{{ T.consent_edit_format if T.consent_edit_format else 'Formatting' }}:</b>
+    <code># {{ T.consent_edit_fmt_h if T.consent_edit_fmt_h else 'Heading' }}</code> ·
+    <code>- {{ T.consent_edit_fmt_b if T.consent_edit_fmt_b else 'Bullet' }}</code> ·
+    {{ T.consent_edit_fmt_p if T.consent_edit_fmt_p else 'blank line = new paragraph' }} ·
+    <code>&lt;b&gt;{{ T.consent_edit_fmt_bold if T.consent_edit_fmt_bold else 'bold' }}&lt;/b&gt;</code>
+  </div>
+
+  <form method="post" action="{{ url_for('company.consent_edit') }}">
+    <textarea name="consent_text" spellcheck="false"
+              style="width:100%;min-height:420px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;line-height:1.5;padding:12px;border:1px solid var(--border,#e5e7eb);border-radius:8px;resize:vertical;">{{ consent_text }}</textarea>
+    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:14px;">
+      <button class="btn-sm btn-success" type="submit"><i class="bi bi-check-lg"></i> {{ T.save if T.save else 'Save' }}</button>
+      {% if is_customized %}
+      <button class="btn-sm btn-ghost" type="submit" name="reset" value="1"
+              onclick="return confirm('{{ T.consent_edit_reset_confirm if T.consent_edit_reset_confirm else 'Restore the default consent text?' }}');">
+        <i class="bi bi-arrow-counterclockwise"></i> {{ T.consent_edit_reset_btn if T.consent_edit_reset_btn else 'Restore default' }}
+      </button>
+      {% endif %}
+      <span style="font-size:0.78em;color:#b45309;"><i class="bi bi-info-circle"></i> {{ T.consent_edit_warn if T.consent_edit_warn else 'Saving a change asks all staff to sign again.' }}</span>
+    </div>
+  </form>
+</div>
+{% endblock %}

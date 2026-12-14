@@ -200,16 +200,42 @@ def company_settings():
         if not name:
             flash("Company name required", "danger")
             return redirect(url_for("company.company_settings"))
-        save_company_settings(name, rfc, request.files.get("logo"))
-        # SMTP settings
+        section = request.form.get("form_section", "")
+        logo_err = save_company_settings(
+            name, rfc,
+            logo_file=request.files.get("logo"),
+            app_icon_file=request.files.get("app_icon"),
+            favicon_file=request.files.get("favicon"))
+        if logo_err == "logo_permission":
+            flash("Settings saved, but the image couldn't be written — the uploads "
+                  "folder isn't writable by the app. Ask your admin to run: "
+                  "sudo chmod g+w /opt/attendance/static/uploads", "warning")
+        elif logo_err == "logo_format":
+            flash("Settings saved, but an image couldn't be processed. "
+                  "Please upload a PNG or JPG (not HEIC/SVG).", "warning")
+        # Only update a setting when its field is actually present in THIS form,
+        # so saving one section (company vs. email) never blanks the other's
+        # values. (The two forms post to the same endpoint.)
         for key in ["smtp_sender","smtp_host","smtp_port","smtp_pass","report_recipient",
-                    "work_start_time","work_end_time","week_type","tz_offset"]:
+                    "work_start_time","work_end_time","week_type","tz_offset","site_url",
+                    "lunch_minutes","lunch_threshold_hours"]:
+            if key not in request.form:
+                continue
             val = request.form.get(key, "")
-            if key != "smtp_pass" or val:  # only update password if provided
-                set_setting(key, val)
-        # Daily report toggle — an unchecked checkbox is absent from the POST,
-        # so set it explicitly to "1"/"0".
-        set_setting("daily_report_enabled", "1" if request.form.get("daily_report_enabled") else "0")
+            if key == "smtp_pass" and not val:
+                continue  # keep the existing password when left blank
+            if key == "site_url":
+                val = val.strip()
+            set_setting(key, val)
+        # Checkboxes live only on the email form; a missing checkbox means "off"
+        # there, but "not submitted" on the company form — so honor them only
+        # when the email section was the one posted.
+        if section == "email":
+            set_setting("daily_report_enabled", "1" if request.form.get("daily_report_enabled") else "0")
+            set_setting("registration_enabled", "1" if request.form.get("registration_enabled") else "0")
+        if section == "company":
+            set_setting("lunch_enabled", "1" if request.form.get("lunch_enabled") else "0")
+            set_setting("holidays_enabled", "1" if request.form.get("holidays_enabled") else "0")
         flash("Settings saved", "success")
         return redirect(url_for("company.company_settings"))
     from services.settings import get_company_settings
@@ -219,7 +245,78 @@ def company_settings():
             ["smtp_sender","smtp_host","smtp_port","report_recipient",
              "work_start_time","work_end_time","week_type","tz_offset"]}
     smtp["daily_report_enabled"] = get_setting("daily_report_enabled", "1")
+    smtp["registration_enabled"] = get_setting("registration_enabled", "1")
+    smtp["site_url"] = get_setting("site_url", "")
+    smtp["lunch_enabled"] = get_setting("lunch_enabled", "0")
+    smtp["holidays_enabled"] = get_setting("holidays_enabled", "1")
+    smtp["lunch_minutes"] = get_setting("lunch_minutes", "60")
+    smtp["lunch_threshold_hours"] = get_setting("lunch_threshold_hours", "6")
     return render_template("company.html", data=data, smtp=smtp, T=g.T)
+
+
+@bp_company.route("/consent", methods=["GET", "POST"])
+@login_required
+@role_required("admin")
+def consent_edit():
+    """Edit the biometric/privacy consent text (e.g. the company name). Saving a
+    change re-prompts all staff to sign the updated notice."""
+    from db import get_setting, set_setting
+    from services import consent_content as cc
+    if request.method == "POST":
+        if request.form.get("reset"):
+            set_setting("consent_text", "")
+            flash(g.T.get("consent_edit_reset",
+                          "Restored the default consent text."), "success")
+            return redirect(url_for("company.consent_edit"))
+        text = (request.form.get("consent_text") or "").strip()
+        if not text:
+            flash(g.T.get("consent_edit_empty",
+                          "The consent text cannot be empty."), "danger")
+            return redirect(url_for("company.consent_edit"))
+        changed = (text != cc.get_consent_text())
+        set_setting("consent_text", text)
+        if changed:
+            flash(g.T.get("consent_edit_saved",
+                          "Consent saved. Staff will be asked to sign the updated notice."),
+                  "success")
+        else:
+            flash(g.T.get("settings_saved", "Settings saved"), "success")
+        return redirect(url_for("company.consent_edit"))
+    return render_template("consent_edit.html", T=g.T,
+                           consent_text=cc.get_consent_text(),
+                           consent_version=cc.consent_version(),
+                           is_customized=cc.is_customized())
+
+
+@bp_company.route("/test-email", methods=["POST"])
+@login_required
+@role_required("admin")
+def test_email():
+    """Send a test email using the saved SMTP settings, so delivery can be
+    verified without waiting for a report. Surfaces the real SMTP error."""
+    from db import get_setting
+    from services.mailer import send_email
+    T = g.T
+    to = get_setting("report_recipient", "") or get_setting("smtp_sender", "")
+    if not to:
+        flash(T.get("smtp_test_no_recipient",
+                    "Set a recipient email and save before testing."), "danger")
+        return redirect(url_for("company.company_settings"))
+    from services.mailer import build_branded_email
+    html, text, inline = build_branded_email(
+        heading="SMTP test successful",
+        paragraphs=[
+            "This is a test message from your attendance system.",
+            "If you can read this, email delivery is working correctly.",
+        ],
+        footer="Sent from Company Settings → Email.",
+    )
+    ok, err = send_email(to, "Test — Attendance System", html, text, inline_images=inline)
+    if ok:
+        flash(f"{T.get('smtp_test_ok', 'Test email sent to:')} {to}", "success")
+    else:
+        flash(f"{T.get('smtp_test_fail', 'Test failed:')} {err}", "danger")
+    return redirect(url_for("company.company_settings"))
 
 # ─── MISC ────────────────────────────────────────────────────────────────────
 
@@ -275,11 +372,40 @@ def service_worker():
 
 @bp_misc.route('/manifest.json')
 def manifest():
-    """Serve manifest from root with correct content type."""
-    import os
-    static_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'static')
-    return send_from_directory(static_dir, 'manifest.json',
-        mimetype='application/manifest+json')
+    """Build the PWA manifest dynamically so the install icon and app name
+    follow the uploaded company logo / company name when present."""
+    from flask import jsonify
+    from services.settings import UPLOAD_DIR, get_company_settings
+    comp = get_company_settings()
+    name = (comp.get("name") or "Attendance System").strip() or "Attendance System"
+
+    def icon(size):
+        # Prefer a dedicated app icon, then the logo-derived one, then default.
+        app = UPLOAD_DIR / f"app-icon-{size}.png"
+        if app.exists():
+            return f"/static/uploads/app-icon-{size}.png"
+        up = UPLOAD_DIR / f"icon-{size}.png"
+        return f"/static/uploads/icon-{size}.png" if up.exists() else f"/static/icon-{size}.png"
+
+    i192, i512 = icon(192), icon(512)
+    data = {
+        "name": name,
+        "short_name": (name[:12] or "Attendance"),
+        "description": f"{name} — Attendance",
+        "start_url": "/dashboard/", "scope": "/",
+        "display": "standalone",
+        "background_color": "#13151A", "theme_color": "#1E3A5F",
+        "orientation": "portrait-primary",
+        "icons": [
+            {"src": i192, "sizes": "192x192", "type": "image/png", "purpose": "any"},
+            {"src": i192, "sizes": "192x192", "type": "image/png", "purpose": "maskable"},
+            {"src": i512, "sizes": "512x512", "type": "image/png", "purpose": "any"},
+            {"src": i512, "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+        ],
+    }
+    resp = jsonify(data)
+    resp.headers["Content-Type"] = "application/manifest+json"
+    return resp
 
 
 @bp_misc.route('/departments/<int:dept_id>/toggle-hidden', methods=['POST'])

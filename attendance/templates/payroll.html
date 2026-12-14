@@ -17,8 +17,9 @@
     <div>
       <label class="form-label">{{ T.nomina_period_type }}</label>
       <select name="period_type" class="form-select"  onchange="this.form.submit()">
-        <option value="weekly"   {% if period_type=='weekly'   %}selected{% endif %}>{{ T.week_type }}</option>
-        <option value="quincena" {% if period_type=='quincena' %}selected{% endif %}>{{ T.nomina_quincena }}</option>
+        <option value="weekly"    {% if period_type=='weekly'    %}selected{% endif %}>{{ T.week_type }}</option>
+        <option value="quincena"  {% if period_type=='quincena'  %}selected{% endif %}>{{ T.nomina_quincena }}</option>
+        <option value="catorcena" {% if period_type=='catorcena' %}selected{% endif %}>{{ T.nomina_catorcena }}</option>
       </select>
     </div>
 
@@ -38,7 +39,7 @@
     <!-- Period selector -->
     <div>
       <label class="form-label">
-        {% if period_type == 'quincena' %}{{ T.nomina_period }}{% else %}{{ T.week_prefix }}{% endif %}
+        {% if period_type in ['quincena','catorcena'] %}{{ T.nomina_period }}{% else %}{{ T.week_prefix }}{% endif %}
       </label>
       <select name="week" class="form-select"  onchange="this.form.submit()">
         {% for ws, we, label in week_list %}
@@ -74,13 +75,13 @@
   </form>
 </div>
 
-{% if period_type == 'quincena' %}
-<!-- Quincena summary banner -->
+{% if period_type in ['quincena','catorcena'] %}
+<!-- Period summary banner -->
 <div style="background:var(--color-background-info);border:0.5px solid var(--color-border-tertiary);
             border-radius:var(--radius-lg);padding:10px 16px;margin-bottom:14px;
             font-size:13px;color:var(--color-text-info);display:flex;align-items:center;gap:8px;">
   <i class="bi bi-calendar-range"></i>
-  <strong>{{ T.nomina_quincena }}:</strong>
+  <strong>{{ T.nomina_quincena if period_type=='quincena' else T.nomina_catorcena }}:</strong>
   {{ week_start.strftime('%d/%m/%Y') }} — {{ week_end.strftime('%d/%m/%Y') }}
   &nbsp;·&nbsp; {{ week_dates|length }} {{ T.days }}
 </div>
@@ -121,8 +122,12 @@
         <td style="font-weight:500;">{{ rec.name }}</td>
         {% for d in week_dates %}
         {% set dr = rec.days.get(d.isoformat(), {}) %}
+        {% if d.isoformat() in (rec.vac_days or []) and not dr.get('in') and not dr.get('out') %}
+        <td colspan="2" class="mono" style="font-size:11px;text-align:center;background:#DBEAFE;color:#1E40AF;font-weight:600;">{{ T.vacation_short if T.vacation_short else 'VAC' }}</td>
+        {% else %}
         <td class="mono" style="font-size:12px;{% if dr.get('flags') %}background:#FEF2F2;{% endif %}">{{ dr.get('in', '') }}</td>
         <td class="mono" style="font-size:12px;{% if dr.get('flags') %}background:#FEF2F2;{% endif %}">{{ dr.get('out', '') }}</td>
+        {% endif %}
         {% endfor %}
         <td style="font-weight:600;">{{ rec.total_hours }}</td>
         <td style="color:var(--muted);">{{ rec.total_days }}</td>

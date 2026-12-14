@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="{{ g.lang if g and g.lang else 'en' }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ (T.login_sheet_title if T and T.login_sheet_title else 'Login details') }} — {{ company }}</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, Segoe UI, Roboto, Arial, sans-serif; color:#1f2937;
+         margin:0; padding:28px; background:#fff; }
+  h1 { font-size:20px; margin:0 0 4px; color:#1E3A5F; }
+  .sub { color:#6B7280; font-size:13px; margin:0 0 18px; }
+  .banner { background:#F3F6FB; border:1px solid #D7E0EE; border-radius:8px;
+            padding:12px 14px; margin-bottom:18px; font-size:14px; }
+  .banner b { color:#1E3A5F; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:9px 10px; border-bottom:1px solid #E5E7EB; }
+  th { background:#1E3A5F; color:#fff; font-size:12px; text-transform:uppercase; letter-spacing:.03em; }
+  tr:nth-child(even) td { background:#F9FAFB; }
+  .mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .muted { color:#9CA3AF; }
+  .toolbar { margin-bottom:16px; }
+  .btn { display:inline-block; background:#1E3A5F; color:#fff; border:none; border-radius:7px;
+         padding:9px 18px; font-size:14px; cursor:pointer; text-decoration:none; }
+  .note { margin-top:18px; font-size:12px; color:#6B7280; }
+  @media print {
+    .toolbar { display:none; }
+    body { padding:0; }
+  }
+</style>
+</head>
+<body>
+  <div class="toolbar">
+    <button class="btn" onclick="window.print()">🖨 {{ (T.print_label if T and T.print_label else 'Print') }}</button>
+    <a class="btn" style="background:#6B7280;margin-left:6px;" href="{{ url_for('accounts.accounts_list') }}">← {{ (T.back_label if T and T.back_label else 'Back') }}</a>
+  </div>
+
+  <h1>{{ (T.login_sheet_title if T and T.login_sheet_title else 'Login details') }}</h1>
+  <p class="sub">{{ company }}</p>
+
+  {% if default_pw %}
+  <div class="banner">
+    {{ (T.login_sheet_intro if T and T.login_sheet_intro else 'Each person below signs in with their username and the temporary password. They will be asked to choose a new password on first sign-in.') }}
+    <br><br>
+    {{ (T.login_sheet_temp if T and T.login_sheet_temp else 'Temporary password for everyone:') }}
+    <b class="mono" style="font-size:16px;">{{ default_pw }}</b>
+  </div>
+  {% else %}
+  <div class="banner" style="background:#FEF3C7;border-color:#FDE68A;">
+    {{ (T.login_sheet_nopw if T and T.login_sheet_nopw else 'No default password is set yet. Set one on the Accounts page, then apply it, before printing this sheet.') }}
+  </div>
+  {% endif %}
+
+  <table>
+    <thead>
+      <tr>
+        <th>{{ (T.name_label if T and T.name_label else 'Name') }}</th>
+        <th>{{ (T.username if T and T.username else 'Username') }}</th>
+        <th>{{ (T.role if T and T.role else 'Role') }}</th>
+        <th>{{ (T.reg_email_label if T and T.reg_email_label else 'Email') }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in rows %}
+      <tr>
+        <td>{{ r.full_name or '—' }}{% if r.employee_id %} <span class="muted">#{{ r.employee_id }}</span>{% endif %}</td>
+        <td class="mono"><b>{{ r.username }}</b></td>
+        <td>{{ r.role }}</td>
+        <td>{% if r.email %}{{ r.email }}{% else %}<span class="muted">— {{ (T.login_sheet_handout if T and T.login_sheet_handout else 'hand out in person') }}</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+      {% if not rows %}
+      <tr><td colspan="4" class="muted">{{ (T.login_sheet_empty if T and T.login_sheet_empty else 'No accounts are currently using the default password.') }}</td></tr>
+      {% endif %}
+    </tbody>
+  </table>
+
+  <p class="note">{{ (T.login_sheet_note if T and T.login_sheet_note else 'Keep this sheet secure and destroy it after handing out the logins. Only accounts still set to the default password are listed.') }}</p>
+</body>
+</html>

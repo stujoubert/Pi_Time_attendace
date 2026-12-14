@@ -76,6 +76,18 @@ def _job_full_face_sync():
         log.error(f"[FACE SYNC] error: {e}")
 
 
+def _job_shift_reminders():
+    """Every minute: push check-in/out reminders to opted-in employees based on
+    their assigned schedule. No-op when nobody is subscribed."""
+    try:
+        from services.push import run_shift_reminders
+        sent = run_shift_reminders()
+        if sent:
+            log.info(f"[REMINDERS] sent {sent} push notification(s)")
+    except Exception as e:
+        log.error(f"[REMINDERS] error: {e}")
+
+
 def _job_weekly_email():
     try:
         from services.email_report import send_weekly_report
@@ -128,6 +140,11 @@ def start_scheduler(app):
     _scheduler.add_job(_job_full_face_sync, CronTrigger(hour=3, minute=0),
                        id="face_sync", name="Daily pull+push face sync",
                        replace_existing=True)
+
+    # Shift check-in/out reminders — every minute (cheap; no-op if nobody opted in)
+    _scheduler.add_job(_job_shift_reminders, IntervalTrigger(minutes=1),
+                       id="shift_reminders", name="Shift check-in/out reminders",
+                       replace_existing=True, misfire_grace_time=55, coalesce=True)
 
     # Weekly email Monday 06:00
     _scheduler.add_job(_job_weekly_email, CronTrigger(day_of_week="mon", hour=6, minute=0),

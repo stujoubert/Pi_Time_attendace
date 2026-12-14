@@ -7,6 +7,12 @@ Pillow>=10.0
 APScheduler>=3.10,<4
 python-dotenv>=1.0
 urllib3>=2.0
+# Generates the signed consent PDF receipt filed into each employee's expediente.
+# If absent, consent is still recorded — only the PDF receipt is skipped.
+reportlab>=4.0
+# Web Push shift reminders (check-in/out notifications). If absent, the opt-in
+# still works but no notifications are sent until this is installed.
+pywebpush>=1.14
 # Optional: face detection on check-in selfies (piwheels has ARM builds)
 # opencv-python-headless>=4.8
 # Optional: 1:1 face verification on check-in selfies (CPU, no Coral needed).

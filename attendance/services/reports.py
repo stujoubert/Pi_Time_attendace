@@ -49,6 +49,12 @@ _T = {
     },
 }
 
+_SCHED_HEADERS = {"en": "Schedule", "es": "Horario"}
+_LEGEND = {
+    "en": "Schedule = assigned shift.  Red = late arrival or early departure vs. schedule.  VAC = on vacation.",
+    "es": "Horario = turno asignado.  Rojo = llegada tarde o salida anticipada respecto al horario.  VAC = de vacaciones.",
+}
+
 _MONTHS_ES = ["Enero","Febrero","Marzo","Abril","Mayo","Junio",
               "Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"]
 _DAYS_ES   = ["Lun","Mar","Mié","Jue","Vie","Sáb","Dom"]
@@ -82,6 +88,57 @@ def _header_fill():
 def _alt_fill():
     return PatternFill("solid", fgColor="F8FAFC")
 
+def _to_min(hhmm):
+    """'HH:MM' (or 'HH:MM:SS') -> minutes since midnight, or None."""
+    if not hhmm:
+        return None
+    try:
+        parts = str(hhmm).strip().split(":")
+        return int(parts[0]) * 60 + int(parts[1])
+    except (ValueError, IndexError):
+        return None
+
+
+def _load_schedules(conn):
+    """Resolve each employee's assigned shift per weekday from the real model:
+    user_schedule_assignments -> schedule_rules (weekdays '0,1,2') -> schedule_shifts.
+    Highest-priority rule, earliest shift wins (same rule the lateness calc uses).
+    Returns {emp_str: {weekday:int -> (start 'HH:MM', end 'HH:MM', grace_min)}}."""
+    sched = {}
+    try:
+        rows = conn.execute(
+            """SELECT usa.employee_id, sr.weekdays, sr.priority,
+                      ss.start_time, ss.end_time, ss.grace_minutes
+               FROM user_schedule_assignments usa
+               JOIN schedule_rules sr  ON sr.template_id = usa.template_id
+               JOIN schedule_shifts ss ON ss.rule_id = sr.id
+               ORDER BY sr.priority DESC, ss.start_time ASC""").fetchall()
+    except Exception:
+        return sched
+    for r in rows:
+        emp = str(r["employee_id"])
+        try:
+            days = [int(x) for x in str(r["weekdays"]).split(",") if x.strip() != ""]
+        except ValueError:
+            continue
+        for wd in days:
+            sched.setdefault(emp, {}).setdefault(
+                wd, (r["start_time"], r["end_time"], r["grace_minutes"] or 0))
+    return sched
+
+
+def _schedule_label(emp_sched):
+    """A compact 'HH:MM–HH:MM' if the shift is the same across weekdays, else
+    'Variable'; '—' when the employee has no schedule assigned."""
+    if not emp_sched:
+        return "—"
+    shifts = {(s, e) for (s, e, _g) in emp_sched.values() if s and e}
+    if len(shifts) == 1:
+        s, e = next(iter(shifts))
+        return f"{s}–{e}"
+    return "Variable"
+
+
 def _apply_header(ws, row, cols):
     for i, label in enumerate(cols, 1):
         c = ws.cell(row=row, column=i, value=label)
@@ -98,7 +155,7 @@ def export_weekly_fifo(start_date: date, end_date: date,
                        lang: str = "en",
                        emp_ids: list = None) -> io.BytesIO:
     """First-IN / Last-OUT grid export. Supports quincena period too."""
-    from services.attendance import get_weekly_attendance
+    from services.attendance import get_weekly_attendance, add_roster_and_vacations
 
     week_days = []
     d = start_date
@@ -112,12 +169,33 @@ def export_weekly_fifo(start_date: date, end_date: date,
     if emp_ids:
         data = {k: v for k, v in data.items() if str(k) in emp_ids}
 
+    # Keep every active employee on the cut even with no punches (e.g. on
+    # vacation), and tag their approved-vacation days.
+    data = add_roster_and_vacations(data, start_date, end_date, emp_ids=emp_ids)
+
+    # Scheduled shifts per employee/weekday, to flag late-in / early-out.
+    conn = get_conn()
+    schedules = _load_schedules(conn)
+    conn.close()
+
+    # Deviation styling (late arrival or early departure vs. schedule)
+    bad_fill = PatternFill("solid", fgColor="FEE2E2")
+    bad_font = Font(bold=True, color="991B1B")
+    vac_fill = PatternFill("solid", fgColor="DBEAFE")
+    vac_font = Font(bold=True, color="1E40AF")
+    vac_label = "VAC" if lang != "es" else "VAC"
+
     wb = Workbook()
     ws = wb.active
     ws.title = _tr(lang, "weekly_title")[:31]
 
+    sched_hdr = _SCHED_HEADERS.get(lang, _SCHED_HEADERS["en"])
+
+    # Column map: 1=ID, 2=Name, 3=Schedule, then 2 cols/day, then Total.
+    first_day_col = 4
+
     # Title row
-    total_cols = 2 + len(week_days) * 2 + 1
+    total_cols = 3 + len(week_days) * 2 + 1
     ws.merge_cells(start_row=1, start_column=1,
                    end_row=1, end_column=total_cols)
     title = (f"{_tr(lang, 'weekly_title')} — "
@@ -128,12 +206,13 @@ def export_weekly_fifo(start_date: date, end_date: date,
     c.fill = _header_fill()
     c.alignment = Alignment(horizontal="center")
 
-    # Row 2 — ID, Name, then day columns
-    ws.cell(2, 1, _tr(lang, "employee_id")).font = Font(bold=True, color="FFFFFF")
-    ws.cell(2, 1).fill = _header_fill()
-    ws.cell(2, 2, _tr(lang, "name")).font = Font(bold=True, color="FFFFFF")
-    ws.cell(2, 2).fill = _header_fill()
-    col = 3
+    # Row 2 — ID, Name, Schedule, then day columns
+    for col_i, label in ((1, _tr(lang, "employee_id")), (2, _tr(lang, "name")), (3, sched_hdr)):
+        hc = ws.cell(2, col_i, label)
+        hc.font = Font(bold=True, color="FFFFFF")
+        hc.fill = _header_fill()
+        hc.alignment = Alignment(horizontal="center", vertical="center")
+    col = first_day_col
     for d in week_days:
         ws.merge_cells(start_row=2, start_column=col,
                        end_row=2, end_column=col+1)
@@ -146,9 +225,9 @@ def export_weekly_fifo(start_date: date, end_date: date,
     ws.cell(2, col).fill = _header_fill()
 
     # Row 3 — IN/OUT sub-headers
-    ws.cell(3, 1).fill = _header_fill()
-    ws.cell(3, 2).fill = _header_fill()
-    col = 3
+    for col_i in (1, 2, 3):
+        ws.cell(3, col_i).fill = _header_fill()
+    col = first_day_col
     for _ in week_days:
         for label in [_tr(lang, "in"), _tr(lang, "out")]:
             c = ws.cell(3, col, label)
@@ -162,17 +241,48 @@ def export_weekly_fifo(start_date: date, end_date: date,
     row = 4
     for emp_id in sorted(data, key=lambda x: int(x) if x.isdigit() else x):
         rec = data[emp_id]
+        emp_sched = schedules.get(str(emp_id), {})
         ws.cell(row, 1, emp_id)
         ws.cell(row, 2, rec["name"])
+        c_sched = ws.cell(row, 3, _schedule_label(emp_sched))
+        c_sched.alignment = Alignment(horizontal="center")
         fill = _alt_fill() if row % 2 == 0 else None
-        col = 3
+        if fill:
+            c_sched.fill = fill
+        vac_days = rec.get("vac_days", set())
+        col = first_day_col
         for d in week_days:
             day_rec = rec["days"].get(d.isoformat(), {})
-            c_in  = ws.cell(row, col,   day_rec.get("in", ""))
-            c_out = ws.cell(row, col+1, day_rec.get("out", ""))
+            in_val  = day_rec.get("in", "")
+            out_val = day_rec.get("out", "")
+            # Vacation day with no punches → keep the row, mark VAC.
+            if d.isoformat() in vac_days and not in_val and not out_val:
+                c_in  = ws.cell(row, col, vac_label)
+                c_out = ws.cell(row, col+1, "")
+                c_in.fill = vac_fill; c_in.font = vac_font
+                c_out.fill = vac_fill
+                c_in.alignment = Alignment(horizontal="center")
+                col += 2
+                continue
+            c_in  = ws.cell(row, col,   in_val)
+            c_out = ws.cell(row, col+1, out_val)
             if fill:
                 c_in.fill = fill
                 c_out.fill = fill
+            # Compare against the scheduled shift for this weekday.
+            shift = emp_sched.get(d.weekday())
+            if shift:
+                s_start, s_end, grace = shift
+                start_min = _to_min(s_start)
+                end_min   = _to_min(s_end)
+                in_min    = _to_min(in_val)
+                out_min   = _to_min(out_val)
+                if start_min is not None and in_min is not None and in_min > start_min + (grace or 0):
+                    c_in.fill = bad_fill
+                    c_in.font = bad_font
+                if end_min is not None and out_min is not None and out_min < end_min:
+                    c_out.fill = bad_fill
+                    c_out.font = bad_font
             col += 2
         c_tot = ws.cell(row, col, rec["total_hours"])
         c_tot.font = Font(bold=True)
@@ -180,12 +290,19 @@ def export_weekly_fifo(start_date: date, end_date: date,
             c_tot.fill = fill
         row += 1
 
+    # Legend
+    ws.merge_cells(start_row=row+1, start_column=1, end_row=row+1, end_column=total_cols)
+    lc = ws.cell(row+1, 1, _LEGEND.get(lang, _LEGEND["en"]))
+    lc.font = Font(italic=True, size=9, color="555555")
+    lc.alignment = Alignment(horizontal="left")
+
     ws.column_dimensions["A"].width = 14
     ws.column_dimensions["B"].width = 28
-    for i in range(3, col+2):
+    ws.column_dimensions["C"].width = 13
+    for i in range(first_day_col, col+2):
         ws.column_dimensions[get_column_letter(i)].width = 8
 
-    ws.freeze_panes = "C4"
+    ws.freeze_panes = "D4"
 
     buf = io.BytesIO()
     wb.save(buf)

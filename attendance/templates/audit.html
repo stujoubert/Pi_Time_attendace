@@ -55,7 +55,7 @@
     </div>
     <div class="audit-table-wrap"><div class="table-wrap">
     <table class="t">
-      <thead><tr><th>{{ T.time }}</th><th>{{ T.direction }}</th><th>{{ T.device_name }}</th><th>Note</th></tr></thead>
+      <thead><tr><th>{{ T.time }}</th><th>{{ T.direction }}</th><th>{{ T.device_name }}</th><th>{{ T.col_note }}</th></tr></thead>
       <tbody>
         {% for ev in data.events %}
         <tr style="{% if ev.duplicate %}background:#FEF2F2;{% endif %}">
@@ -77,7 +77,7 @@
     <div class="acard-row {% if ev.duplicate %}style="background:#FEF2F2;"{% endif %}">
       <span class="acard-time">{{ ev.timestamp[11:16] if ev.timestamp else '—' }}</span>
       {% if ev.direction == 'IN' %}<span class="badge badge-green">IN</span>{% else %}<span class="badge badge-gray">OUT</span>{% endif %}
-      {% if ev.duplicate %}<span class="badge badge-red">dup</span>{% endif %}
+      {% if ev.duplicate %}<span class="badge badge-red">{{ T.audit_dup }}</span>{% endif %}
       <span class="acard-device">{{ ev.device_name or '—' }}</span>
     </div>
     {% endfor %}

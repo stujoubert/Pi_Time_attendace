@@ -3,7 +3,10 @@
 {% block content %}
 
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet-control-geocoder@1.13.0/dist/Control.Geocoder.css">
 <style>
+.leaflet-control-geocoder { max-width: 320px; }
+.leaflet-control-geocoder-form input { font-size: 14px; }
 .gps-admin-grid { display:grid; grid-template-columns:380px 1fr; gap:18px; align-items:start; }
 .gps-table-wrap { overflow-x:auto; }
 /* Leaflet panes are absolutely positioned; the container must establish a
@@ -52,23 +55,52 @@
     <div class="card">
       <div class="card-title" style="margin-bottom:10px;">{{ T.gps_sites if T.gps_sites else 'Sites' }}</div>
       {% for s in sites %}
-      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #f1f3f5;padding:6px 0;">
-        <div>
-          <strong>{{ s.name }}</strong>
-          <span style="color:#999;font-size:0.8em;">{{ s.radius_m }} m</span>
-          {% if not s.active %}<span style="background:#e9ecef;color:#666;padding:0 6px;border-radius:8px;font-size:0.75em;">OFF</span>{% endif %}
+      <div style="border-bottom:1px solid #f1f3f5;padding:6px 0;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div>
+            <strong>{{ s.name }}</strong>
+            <span style="color:#999;font-size:0.8em;">{{ s.radius_m }} m</span>
+          </div>
+          <div style="display:flex;gap:10px;align-items:center;">
+            {% set on_label = (T.site_active if T.site_active else 'Active') %}
+            {% set off_label = (T.site_inactive if T.site_inactive else 'Inactive') %}
+            <span style="font-size:0.78em;font-weight:700;letter-spacing:.02em;min-width:62px;text-align:right;color:{{ '#16a34a' if s.active else '#94a3b8' }};">
+              {{ on_label if s.active else off_label }}
+            </span>
+            <form method="post" action="{{ url_for('gps.site_toggle', site_id=s.id) }}" style="margin:0;display:flex;">
+              <button type="submit" role="switch" aria-checked="{{ 'true' if s.active else 'false' }}"
+                      title="{{ (on_label ~ ' — ' ~ (T.site_click_disable if T.site_click_disable else 'click to disable')) if s.active else (off_label ~ ' — ' ~ (T.site_click_enable if T.site_click_enable else 'click to enable')) }}"
+                      style="position:relative;width:48px;height:27px;border-radius:14px;border:none;cursor:pointer;padding:0;flex-shrink:0;background:{{ '#16a34a' if s.active else '#cbd5e1' }};transition:background .15s;">
+                <span style="position:absolute;top:3px;left:{{ '24px' if s.active else '3px' }};width:21px;height:21px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:left .15s;"></span>
+              </button>
+            </form>
+            <button class="btn-sm btn-ghost" type="button" title="{{ T.gps_radius }}" onclick="toggleSiteEdit({{ s.id }})"><i class="bi bi-pencil"></i></button>
+            <form method="post" action="{{ url_for('gps.site_delete', site_id=s.id) }}" style="margin:0;"
+                  onsubmit="return confirm('Delete site {{ s.name }}?');">
+              <button class="btn-sm btn-ghost" type="submit"><i class="bi bi-trash"></i></button>
+            </form>
+          </div>
         </div>
-        <div style="display:flex;gap:6px;">
-          <form method="post" action="{{ url_for('gps.site_toggle', site_id=s.id) }}"><button class="btn-sm btn-ghost" type="submit">{{ 'Off' if s.active else 'On' }}</button></form>
-          <form method="post" action="{{ url_for('gps.site_delete', site_id=s.id) }}"
-                onsubmit="return confirm('Delete site {{ s.name }}?');">
-            <button class="btn-sm btn-ghost" type="submit"><i class="bi bi-trash"></i></button>
-          </form>
-        </div>
+        <form method="post" action="{{ url_for('gps.site_edit', site_id=s.id) }}" id="edit-site-{{ s.id }}"
+              style="display:none;gap:8px;align-items:center;margin-top:8px;">
+          <label style="font-size:0.8em;color:#666;">{{ T.gps_radius }}</label>
+          <input name="radius_m" type="number" min="20" max="2000" value="{{ s.radius_m }}"
+                 class="form-control" style="width:100px;padding:5px 8px;">
+          <button class="btn-sm btn-success" type="submit"><i class="bi bi-check-lg"></i> {{ T.save }}</button>
+        </form>
       </div>
       {% else %}
       <div style="color:#888;font-size:0.9em;">{{ T.gps_no_sites_yet if T.gps_no_sites_yet else 'No sites yet — click the map and create one.' }}</div>
       {% endfor %}
+      <script>
+        function toggleSiteEdit(id){
+          var f=document.getElementById('edit-site-'+id);
+          if(!f) return;
+          var open=f.style.display==='flex';
+          f.style.display=open?'none':'flex';
+          if(!open){ var i=f.querySelector('input[name=radius_m]'); if(i){ i.focus(); i.select(); } }
+        }
+      </script>
     </div>
   </div>
 
@@ -85,7 +117,43 @@
 </div>
 
 <div class="card" style="margin-top:18px;">
-  <div class="card-title" style="margin-bottom:10px;">{{ T.gps_recent if T.gps_recent else 'Recent check-ins' }}</div>
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+    <div class="card-title" style="margin:0;">{{ T.gps_recent if T.gps_recent else 'Recent check-ins' }}</div>
+    {% if selected_date or selected_site or selected_emp %}
+    <span style="font-size:0.8em;color:#0d6efd;"><i class="bi bi-funnel"></i> {{ checkins|length }} {{ T.gps_records if T.gps_records else 'records' }}</span>
+    {% endif %}
+  </div>
+
+  <form method="get" action="{{ url_for('gps.admin_page') }}"
+        style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;background:var(--bg);border-radius:8px;padding:10px 12px;margin-bottom:14px;">
+    <div>
+      <label class="form-label" style="font-size:0.72em;">{{ T.gps_filter_date if T.gps_filter_date else 'Date' }}</label>
+      <input type="date" name="date" value="{{ selected_date or '' }}" class="form-control" style="padding:5px 8px;">
+    </div>
+    <div>
+      <label class="form-label" style="font-size:0.72em;">{{ T.gps_filter_site if T.gps_filter_site else 'Geofence' }}</label>
+      <select name="site" class="form-select" style="padding:5px 8px;">
+        <option value="">{{ T.gps_filter_all if T.gps_filter_all else 'All' }}</option>
+        {% for s in sites %}
+        <option value="{{ s.id }}" {% if selected_site == s.id|string %}selected{% endif %}>{{ s.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label class="form-label" style="font-size:0.72em;">{{ T.gps_filter_emp if T.gps_filter_emp else 'Employee' }}</label>
+      <select name="emp" class="form-select" style="padding:5px 8px;max-width:200px;">
+        <option value="">{{ T.gps_filter_all if T.gps_filter_all else 'All' }}</option>
+        {% for e in emp_options %}
+        <option value="{{ e.employee_id }}" {% if selected_emp == e.employee_id|string %}selected{% endif %}>{{ e.name or e.employee_id }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button class="btn-sm btn-success" type="submit"><i class="bi bi-funnel"></i> {{ T.gps_filter if T.gps_filter else 'Filter' }}</button>
+    {% if selected_date or selected_site or selected_emp %}
+    <a href="{{ url_for('gps.admin_page') }}" class="btn-sm btn-ghost">{{ T.gps_latest if T.gps_latest else 'Latest' }}</a>
+    {% endif %}
+  </form>
+
   {% if checkins %}
   <div class="gps-table-wrap">
   <table style="width:100%;border-collapse:collapse;font-size:0.85em;min-width:640px;">
@@ -190,6 +258,7 @@ function showCompare(chkId, empId, empName){
 </script>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet-control-geocoder@1.13.0/dist/Control.Geocoder.js"></script>
 <script>
 var SITES = {{ sites_json | tojson }};
 var CHECKINS = {{ checkins_json | tojson }};
@@ -197,6 +266,55 @@ var CHECKINS = {{ checkins_json | tojson }};
 var map = L.map('gps-map');
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
             {maxZoom: 19, attribution: '&copy; OpenStreetMap'}).addTo(map);
+
+// Address search (OpenStreetMap / Nominatim), biased to Mexico and the
+// Querétaro area so local results rank first.
+if (L.Control && L.Control.Geocoder) {
+  L.Control.geocoder({
+    defaultMarkGeocode: false,
+    placeholder: '{{ T.gps_search_place if T.gps_search_place else "Search an address…" }}',
+    geocoder: L.Control.Geocoder.nominatim({
+      geocodingQueryParams: {
+        countrycodes: 'mx',                       // restrict to Mexico
+        viewbox: '-100.60,20.80,-100.15,20.40',   // prefer the Querétaro area
+        bounded: 0                                // prefer, don't hard-restrict
+      }
+    })
+  }).on('markgeocode', function(e){
+    var c = e.geocode.center;
+    map.setView(c, 17);
+    updatePreview(c);   // reuse the existing pin-drop flow
+  }).addTo(map);
+}
+
+// "Use my current location" button — stand at the job site and drop the pin
+// on your exact GPS position (more reliable than address search).
+var LocateControl = L.Control.extend({
+  options: { position: 'topleft' },
+  onAdd: function(){
+    var btn = L.DomUtil.create('a', 'leaflet-bar');
+    btn.href = '#';
+    btn.title = '{{ T.gps_use_my_location if T.gps_use_my_location else "Use my current location" }}';
+    btn.innerHTML = '📍';
+    btn.style.cssText = 'display:flex;align-items:center;justify-content:center;width:30px;height:30px;font-size:18px;text-decoration:none;background:#fff;';
+    L.DomEvent.on(btn, 'click', function(ev){
+      L.DomEvent.stop(ev);
+      if (!navigator.geolocation){ alert('{{ T.gps_no_geo if T.gps_no_geo else "Location is not available on this device." }}'); return; }
+      btn.innerHTML = '…';
+      navigator.geolocation.getCurrentPosition(function(pos){
+        btn.innerHTML = '📍';
+        var ll = L.latLng(pos.coords.latitude, pos.coords.longitude);
+        map.setView(ll, 18);
+        updatePreview(ll);
+      }, function(){
+        btn.innerHTML = '📍';
+        alert('{{ T.gps_geo_denied if T.gps_geo_denied else "Could not get your location. Allow location access and try again." }}');
+      }, { enableHighAccuracy: true, timeout: 10000 });
+    });
+    return btn;
+  }
+});
+map.addControl(new LocateControl());
 
 var bounds = [];
 SITES.forEach(function(s){

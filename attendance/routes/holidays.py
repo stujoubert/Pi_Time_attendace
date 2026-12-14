@@ -23,6 +23,26 @@ bp = Blueprint("holidays", __name__, url_prefix="/holidays")
 HR_ROLES = ("admin", "manager")
 
 
+@bp.before_request
+def _gate_holidays_feature():
+    """When the holidays feature is turned off in Company Settings, block all
+    holiday routes server-side (don't just hide them in the menu). The
+    change-password page lives in this blueprint but is NOT part of the
+    holidays feature, so it is always allowed."""
+    if request.endpoint == "holidays.change_password":
+        return None
+    from db import get_setting
+    if get_setting("holidays_enabled", "1") == "0":
+        # my_holidays is also the post-login landing page for employees. If we
+        # 404 it the whole login looks broken ("Not Found"), so send them to a
+        # page that still works instead of blocking. Everything else is 404.
+        if request.endpoint == "holidays.my_holidays":
+            if session.get("role") in ("employee", "foreman"):
+                return redirect(url_for("gps.checkin_page"))
+            return redirect(url_for("dashboard.dashboard"))
+        abort(404)
+
+
 def _today_year():
     return date.today().year
 
@@ -164,7 +184,9 @@ def change_password():
         if len(new) < 6:
             flash("New password must be at least 6 characters.", "danger")
             return redirect(url_for("holidays.change_password"))
-        if new == "admin":
+        from db import get_setting as _gs
+        default_pw = (_gs("default_user_password", "") or "").strip()
+        if new == "admin" or (default_pw and new == default_pw):
             flash("That is the default password — choose a different one.", "danger")
             return redirect(url_for("holidays.change_password"))
         if new != confirm:
@@ -177,7 +199,7 @@ def change_password():
             conn.close()
             flash("Current password is incorrect.", "danger")
             return redirect(url_for("holidays.change_password"))
-        conn.execute("UPDATE accounts SET password_hash=? WHERE id=?",
+        conn.execute("UPDATE accounts SET password_hash=?, must_change_password=0 WHERE id=?",
                      (generate_password_hash(new), session.get("account_id")))
         conn.commit()
         conn.close()

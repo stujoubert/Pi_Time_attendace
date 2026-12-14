@@ -1,0 +1,32 @@
+{% extends "layout.html" %}
+{% block content %}
+<div class="card" style="max-width:720px;">
+  <div class="card-title"><i class="bi bi-file-earmark-spreadsheet"></i> {{ T.manual_title if T.manual_title else 'Manual hours' }}</div>
+  <p style="color:var(--muted);font-size:13px;margin-top:0;">
+    {{ T.manual_intro if T.manual_intro else 'For staff who can\'t badge (no terminal, or no internet). Download the sheet, fill in Date / In / Out per worked day, then upload it. Entries post to payroll like any punch.' }}
+  </p>
+
+  <ol style="font-size:13px;color:var(--muted);line-height:1.7;padding-left:18px;">
+    <li>{{ T.manual_step1 if T.manual_step1 else 'Download the template — it already lists your active employees.' }}</li>
+    <li>{{ T.manual_step2 if T.manual_step2 else 'Fill Date (YYYY-MM-DD), In and Out (HH:MM). Copy a row for extra days.' }}</li>
+    <li>{{ T.manual_step3 if T.manual_step3 else 'Upload it. Re-uploading the same day/time is safe — duplicates are ignored.' }}</li>
+  </ol>
+
+  <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px;">
+    <a class="btn-sm btn-ghost" href="{{ url_for('manual_hours.manual_template') }}">
+      <i class="bi bi-download"></i> {{ T.manual_download if T.manual_download else 'Download template' }}
+    </a>
+  </div>
+
+  <hr style="border:none;border-top:1px solid var(--border);margin:18px 0;">
+
+  <form method="post" action="{{ url_for('manual_hours.manual_import') }}" enctype="multipart/form-data"
+        style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+    <input type="file" name="file" accept=".xlsx,.xlsm" required
+           style="font-size:13px;max-width:360px;">
+    <button class="btn-sm btn-success" type="submit">
+      <i class="bi bi-upload"></i> {{ T.manual_import_btn if T.manual_import_btn else 'Upload hours' }}
+    </button>
+  </form>
+</div>
+{% endblock %}

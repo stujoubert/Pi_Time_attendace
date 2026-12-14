@@ -1,0 +1,42 @@
+{% extends "layout.html" %}
+{% block page_title %}{{ T.acc_edit_title }}{% endblock %}
+{% block content %}
+<div class="card" style="max-width:560px;">
+  <div class="card-header-row">
+    <div class="card-title">{{ T.acc_edit_title }} — {{ acct.username }}</div>
+    <a href="{{ url_for('accounts.accounts_list') }}" class="btn-sm btn-ghost">← {{ T.back }}</a>
+  </div>
+  <form method="post" action="{{ url_for('accounts.accounts_edit', account_id=acct.id) }}">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+      <div class="form-row">
+        <label class="form-label">{{ T.reg_first_name }}</label>
+        <input name="first_name" class="form-control" value="{{ first_name }}">
+      </div>
+      <div class="form-row">
+        <label class="form-label">{{ T.reg_last_name }}</label>
+        <input name="last_name" class="form-control" value="{{ last_name }}">
+      </div>
+    </div>
+    <div class="form-row">
+      <label class="form-label">{{ T.role }}</label>
+      <select name="role" class="form-select">
+        <option value="viewer"  {% if acct.role=='viewer'  %}selected{% endif %}>{{ T.role_viewer }}</option>
+        <option value="manager" {% if acct.role=='manager' %}selected{% endif %}>{{ T.role_manager }}</option>
+        <option value="admin"   {% if acct.role=='admin'   %}selected{% endif %}>{{ T.role_admin }}</option>
+        <option value="employee" {% if acct.role=='employee' %}selected{% endif %}>{{ T.role_employee if T.role_employee else 'Employee' }}</option>
+        <option value="foreman" {% if acct.role=='foreman' %}selected{% endif %}>{{ T.role_foreman if T.role_foreman else 'Foreman' }}</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label class="form-label">{{ T.reg_email_label }}</label>
+      <input class="form-control" value="{{ acct.email or '—' }}" disabled>
+    </div>
+    {% if acct.employee_id %}
+    <div style="background:var(--bg);border-radius:8px;padding:10px 12px;margin-bottom:14px;font-size:12px;color:var(--muted);">
+      <i class="bi bi-link-45deg"></i> {{ T.acc_edit_linked }} #{{ acct.employee_id }} — {{ T.acc_edit_linked_help }}
+    </div>
+    {% endif %}
+    <button class="btn-sm btn-success" type="submit"><i class="bi bi-check-lg"></i> {{ T.save }}</button>
+  </form>
+</div>
+{% endblock %}

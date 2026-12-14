@@ -36,6 +36,21 @@
 .ucard-actions { display:flex;gap:6px;flex-shrink:0; }
 </style>
 
+{% if is_admin and no_login > 0 %}
+<div class="card" style="margin-bottom:12px;border-left:4px solid var(--accent);">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+    <div>
+      <div style="font-weight:600;">{{ no_login }} {{ T.users_no_login or 'employees without a login' }}</div>
+      <div style="font-size:12.5px;color:var(--muted);">{{ T.users_no_login_hint or 'Create a login so they can sign in, then send it from the Accounts page.' }}</div>
+    </div>
+    <form method="post" action="{{ url_for('users.users_create_login_all') }}"
+          onsubmit="return confirm('{{ T.users_create_all_confirm or 'Create an Employee login for every active employee who does not have one?' }}')">
+      <button class="btn-sm btn-success"><i class="bi bi-person-plus"></i> {{ T.users_create_all or 'Create logins for all' }}</button>
+    </form>
+  </div>
+</div>
+{% endif %}
+
 <div class="card user-table-wrap">
   {% if users %}
   <div class="table-wrap">
@@ -43,7 +58,7 @@
     <thead><tr>
       <th></th><th>{{ T.employee_id }}</th><th>{{ T.name }}</th>
       <th>{{ T.department }}</th><th>{{ T.status }}</th>
-      <th>{{ T.face_count }}</th><th>{{ T.actions }}</th>
+      <th>{{ T.face_count }}</th><th>{{ T.login_col or 'Login' }}</th><th>{{ T.actions }}</th>
     </tr></thead>
     <tbody>
       {% for u in users %}
@@ -62,15 +77,29 @@
         <td class="mono">{{ u.employee_id }}</td>
         <td style="font-weight:500;">{{ u.name }}</td>
         <td><span class="badge badge-blue">{{ u.dept }}</span></td>
-        <td>{% if u.is_active %}<span class="badge badge-green">{{ T.active }}</span>{% else %}<span class="badge badge-gray">{{ T.inactive }}</span>{% endif %}</td>
+        <td>{% if u.is_active %}<span class="badge badge-green">{{ T.active }}</span>{% elif u.archived %}<span class="badge badge-gray" style="background:#FEF3C7;color:#92400E;">{{ T.archived_label or 'Archived' }}</span>{% else %}<span class="badge badge-gray">{{ T.inactive }}</span>{% endif %}</td>
         <td style="color:var(--muted);">{{ u.face_count }}</td>
+        <td>
+          {% if u.account_id %}
+            <span class="mono" style="font-size:12.5px;">{{ u.username }}</span>
+            <span class="badge badge-blue" style="font-size:10px;">{{ u.account_role }}</span>
+            {% if not u.account_active %}<span class="badge badge-gray" style="font-size:10px;">{{ T.reg_pending }}</span>{% endif %}
+          {% elif is_admin %}
+            <form method="post" action="{{ url_for('users.users_create_login', employee_id=u.employee_id) }}" style="display:inline;"
+                  onsubmit="return confirm('{{ T.users_create_one_confirm or 'Create an Employee login for this person?' }}')">
+              <button class="btn-sm btn-ghost"><i class="bi bi-person-plus"></i> {{ T.create_login or 'Create login' }}</button>
+            </form>
+          {% else %}
+            <span style="color:var(--muted);">—</span>
+          {% endif %}
+        </td>
         <td>
           <div style="display:flex;gap:4px;">
             <a href="{{ url_for('users.users_edit', emp_id=u.employee_id) }}" class="btn-sm btn-ghost"><i class="bi bi-pencil"></i></a>
             <form method="post" action="{{ url_for('users.users_toggle', emp_id=u.employee_id) }}" style="display:inline;">
               <button class="btn-sm btn-ghost"><i class="bi bi-{% if u.is_active %}pause-circle{% else %}play-circle{% endif %}"></i></button>
             </form>
-            <form method="post" action="{{ url_for('users.users_delete', emp_id=u.employee_id) }}" style="display:inline;" onsubmit="return confirm('{{ T.confirm_delete }}')">
+            <form method="post" action="{{ url_for('users.users_delete', emp_id=u.employee_id) }}" style="display:inline;" onsubmit="return confirm('{{ T.confirm_remove_user or T.confirm_delete }}')">
               <button class="btn-sm" style="background:transparent;border:1px solid var(--border);color:var(--danger);border-radius:7px;padding:5px 8px;cursor:pointer;"><i class="bi bi-trash"></i></button>
             </form>
           </div>
@@ -107,6 +136,17 @@
         &nbsp;·&nbsp;
         {% if u.is_active %}<span style="color:var(--accent2);">● {{ T.active }}</span>
         {% else %}<span style="color:var(--muted);">● {{ T.inactive }}</span>{% endif %}
+      </div>
+      <div class="ucard-sub" style="margin-top:4px;">
+        {% if u.account_id %}
+          <i class="bi bi-person-check"></i> <span class="mono">{{ u.username }}</span>
+          <span class="badge badge-blue" style="font-size:10px;">{{ u.account_role }}</span>
+        {% elif is_admin %}
+          <form method="post" action="{{ url_for('users.users_create_login', employee_id=u.employee_id) }}" style="display:inline;"
+                onsubmit="return confirm('{{ T.users_create_one_confirm or 'Create an Employee login for this person?' }}')">
+            <button class="btn-sm btn-ghost" style="padding:4px 8px;"><i class="bi bi-person-plus"></i> {{ T.create_login or 'Create login' }}</button>
+          </form>
+        {% endif %}
       </div>
     </div>
     <div class="ucard-actions">

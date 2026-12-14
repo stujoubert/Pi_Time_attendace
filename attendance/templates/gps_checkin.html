@@ -14,11 +14,11 @@
     {{ T.gps_help if T.gps_help else 'Your location is only captured at the moment you press a button, to confirm you are at the work site.' }}
   </p>
   <div style="display:flex;gap:12px;">
-    <button id="btn-in" class="btn" style="flex:1;padding:18px;font-size:1.1em;background:#0f5132;"
+    <button id="btn-in" class="btn" style="flex:1;padding:18px;font-size:1.1em;background:#0f5132;color:#fff;"
             onclick="startCheckin('IN')">
       <i class="bi bi-box-arrow-in-right"></i> {{ T.gps_in if T.gps_in else 'ENTRADA' }}
     </button>
-    <button id="btn-out" class="btn" style="flex:1;padding:18px;font-size:1.1em;background:#842029;"
+    <button id="btn-out" class="btn" style="flex:1;padding:18px;font-size:1.1em;background:#842029;color:#fff;"
             onclick="startCheckin('OUT')">
       <i class="bi bi-box-arrow-right"></i> {{ T.gps_out if T.gps_out else 'SALIDA' }}
     </button>
@@ -29,6 +29,98 @@
   </div>
   <div id="gps-status" style="margin-top:14px;font-size:0.9em;color:#666;"></div>
 </div>
+
+<div class="card" id="reminders-card" style="max-width:480px;margin-bottom:18px;display:none;">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+    <div>
+      <div style="font-weight:600;"><i class="bi bi-bell"></i> {{ T.push_title if T.push_title else 'Shift reminders' }}</div>
+      <div style="font-size:0.78em;color:#888;">{{ T.push_help if T.push_help else 'Get a notification before your shift starts and when it ends.' }}</div>
+    </div>
+    <button id="push-btn" class="btn-sm" type="button"
+            style="background:#0d6efd;color:#fff;border:none;white-space:nowrap;">
+      <i class="bi bi-bell"></i> {{ T.push_enable if T.push_enable else 'Enable reminders' }}
+    </button>
+  </div>
+  <div id="push-status" style="font-size:0.8em;color:#666;margin-top:8px;"></div>
+</div>
+<script>
+(function(){
+  var card = document.getElementById('reminders-card');
+  var btn  = document.getElementById('push-btn');
+  var statusEl = document.getElementById('push-status');
+  var T = {
+    enable:  "{{ T.push_enable if T.push_enable else 'Enable reminders' }}",
+    disable: "{{ T.push_disable if T.push_disable else 'Turn off' }}",
+    on:      "{{ T.push_on if T.push_on else 'Reminders are on for this device.' }}",
+    off:     "{{ T.push_off if T.push_off else 'Reminders are off.' }}",
+    denied:  "{{ T.push_denied if T.push_denied else 'Notifications are blocked in your browser settings.' }}",
+    ios:     "{{ T.push_ios if T.push_ios else 'On iPhone: tap Share then Add to Home Screen, open the app from there, then enable reminders.' }}",
+    unsup:   "{{ T.push_unsupported if T.push_unsupported else 'This browser does not support notifications.' }}"
+  };
+  if (!('serviceWorker' in navigator)) return;
+  card.style.display = '';
+
+  var isiOS = /iP(hone|ad|od)/.test(navigator.userAgent);
+  var standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+
+  function setState(txt, on){
+    statusEl.textContent = txt || '';
+    btn.innerHTML = on ? '<i class="bi bi-bell-slash"></i> ' + T.disable
+                       : '<i class="bi bi-bell"></i> ' + T.enable;
+    btn.style.background = on ? '#6b7280' : '#0d6efd';
+  }
+
+  if (!('PushManager' in window) || !('Notification' in window)) {
+    if (isiOS && !standalone) { btn.style.display='none'; statusEl.textContent = T.ios; }
+    else { btn.disabled = true; statusEl.textContent = T.unsup; }
+    return;
+  }
+
+  function b64ToUint8(base64){
+    var pad = '='.repeat((4 - base64.length % 4) % 4);
+    var b = (base64 + pad).replace(/-/g,'+').replace(/_/g,'/');
+    var raw = atob(b); var arr = new Uint8Array(raw.length);
+    for (var i=0;i<raw.length;i++) arr[i]=raw.charCodeAt(i);
+    return arr;
+  }
+
+  navigator.serviceWorker.ready.then(function(reg){
+    reg.pushManager.getSubscription().then(function(sub){
+      setState(sub ? T.on : '', !!sub);
+    });
+
+    btn.addEventListener('click', function(){
+      reg.pushManager.getSubscription().then(function(sub){
+        if (sub) {                                   // turn off
+          var ep = sub.endpoint;
+          sub.unsubscribe().then(function(){
+            fetch('/push/unsubscribe', {method:'POST', headers:{'Content-Type':'application/json'},
+                   body: JSON.stringify({endpoint: ep})});
+            setState(T.off, false);
+          });
+          return;
+        }
+        if (Notification.permission === 'denied') { statusEl.textContent = T.denied; return; }
+        btn.disabled = true;
+        Notification.requestPermission().then(function(perm){
+          if (perm !== 'granted') { btn.disabled=false; statusEl.textContent = T.denied; return; }
+          fetch('/push/key').then(function(r){return r.json();}).then(function(d){
+            if (!d.ok) { btn.disabled=false; statusEl.textContent = T.unsup; return; }
+            reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey: b64ToUint8(d.key)})
+            .then(function(sub){
+              return fetch('/push/subscribe', {method:'POST', headers:{'Content-Type':'application/json'},
+                     body: JSON.stringify(sub)});
+            }).then(function(){
+              btn.disabled=false; setState(T.on, true);
+              fetch('/push/test', {method:'POST'});   // confirm with a test ping
+            }).catch(function(){ btn.disabled=false; statusEl.textContent = T.unsup; });
+          });
+        });
+      });
+    });
+  });
+})();
+</script>
 
 <div class="card" style="max-width:640px;margin-bottom:18px;">
   <div class="card-title" style="margin-bottom:10px;">{{ T.gps_my_map if T.gps_my_map else 'My locations' }}</div>

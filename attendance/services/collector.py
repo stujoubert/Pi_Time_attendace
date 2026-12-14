@@ -250,7 +250,8 @@ def fetch_all_active_devices() -> dict:
     """Fetch events from all active devices. Returns {device_id: result}."""
     conn    = get_conn()
     devices = conn.execute(
-        "SELECT id, ip, username, password, name, profile FROM devices WHERE active=1"
+        "SELECT id, ip, username, password, name, profile FROM devices "
+        "WHERE active=1 AND COALESCE(push_only,0)=0"  # push-only: unreachable by IP
     ).fetchall()
     conn.close()
 
@@ -278,7 +279,8 @@ def sync_users_from_devices() -> dict:
     """
     conn = get_conn()
     devices = conn.execute(
-        "SELECT id, ip, username, password, name, profile FROM devices WHERE active=1"
+        "SELECT id, ip, username, password, name, profile FROM devices "
+        "WHERE active=1 AND COALESCE(push_only,0)=0"  # push-only: unreachable by IP
     ).fetchall()
     conn.close()
 
@@ -372,7 +374,8 @@ def sync_users_across_devices() -> dict:
     """
     conn    = get_conn()
     devices = conn.execute(
-        "SELECT id, ip, username, password, name, profile FROM devices WHERE active=1"
+        "SELECT id, ip, username, password, name, profile FROM devices "
+        "WHERE active=1 AND COALESCE(push_only,0)=0"  # push-only: unreachable by IP
     ).fetchall()
     db_users = conn.execute(
         "SELECT employee_id, name FROM users WHERE is_active=1"

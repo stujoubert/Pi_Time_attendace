@@ -4,6 +4,9 @@
 <a href="/faces/devices" class="btn-sm btn-ghost">
   <i class="bi bi-hdd-network"></i> <span class="hide-xs">{{ T.face_device_status }}</span>
 </a>
+<a href="{{ url_for('faces.download_all_faces') }}" class="btn-sm btn-ghost-blue">
+  <i class="bi bi-download"></i> <span class="hide-xs">{{ T.faces_download_all }}</span>
+</a>
 <form method="post" action="/faces/sync" style="display:inline;">
   <button class="btn-sm btn-primary" type="submit"
     onclick="return confirm('{{ T.face_sync_confirm }}')">
@@ -16,7 +19,7 @@
 <!-- Bulk Upload -->
 <div class="card" style="margin-bottom:16px;">
   <div class="card-header-row" style="margin-bottom:12px;">
-    <div class="card-title"><i class="bi bi-cloud-upload" style="color:var(--accent)"></i> Bulk Upload Faces</div>
+    <div class="card-title"><i class="bi bi-cloud-upload" style="color:var(--accent)"></i> {{ T.faces_bulk_upload }}</div>
   </div>
   <div style="padding:16px;">
     <form method="POST" action="{{ url_for('faces.bulk_upload_faces') }}" enctype="multipart/form-data">
@@ -179,6 +182,10 @@
           </form>
         </label>
         {% if u.has_local %}
+        <a class="face-btn" title="{{ T.faces_download_photo }}"
+           href="{{ url_for('faces.download_face', emp_id=u.employee_id) }}">
+          <i class="bi bi-download"></i>
+        </a>
         <form method="post" action="/faces/delete/{{ u.employee_id }}"
               onsubmit="return confirm('{{ T.face_delete_confirm }}')">
           <button class="face-btn face-btn-danger" type="submit"><i class="bi bi-trash"></i></button>

@@ -45,14 +45,14 @@
   {# Desktop table #}
   <div class="dept-table-wrap">
   <table class="t">
-    <thead><tr><th>ID</th><th>{{ T.name }}</th><th>Users</th><th>Status</th><th>{{ T.actions }}</th></tr></thead>
+    <thead><tr><th>ID</th><th>{{ T.name }}</th><th>{{ T.col_users }}</th><th>{{ T.status }}</th><th>{{ T.actions }}</th></tr></thead>
     <tbody>
       {% for d in departments %}
       <tr>
         <td class="mono" style="width:60px;">{{ d.id }}</td>
         <td style="font-weight:500;">{{ d.name }}</td>
         <td><span class="badge badge-blue">{{ d.user_count }}</span></td>
-        <td>{% if d.hidden %}<span class="badge badge-gray">Hidden</span>{% else %}<span class="badge badge-green">Visible</span>{% endif %}</td>
+        <td>{% if d.hidden %}<span class="badge badge-gray">{{ T.status_hidden }}</span>{% else %}<span class="badge badge-green">{{ T.status_visible }}</span>{% endif %}</td>
         <td>
           <div style="display:flex;gap:6px;align-items:center;">
             <form method="post" action="{{ url_for('departments.edit_department', dept_id=d.id) }}" style="display:flex;gap:6px;">
@@ -112,7 +112,7 @@
   </div>
 
   {% else %}
-  <div class="empty-state"><i class="bi bi-diagram-3"></i>No departments yet</div>
+  <div class="empty-state"><i class="bi bi-diagram-3"></i>{{ T.dept_none }}</div>
   {% endif %}
 </div>
 {% endblock %}

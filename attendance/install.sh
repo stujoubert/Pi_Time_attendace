@@ -137,9 +137,11 @@ ATT_ENV=prod
 ATT_DB=$DATA_DIR/attendance.db
 ATT_PORT=5000
 SECRET_KEY=$SECRET_KEY
-# Set to 1 once the app is accessed only via HTTPS (Cloudflare Tunnel) —
-# marks the session cookie Secure. Leave 0 while using http://LAN-IP:5000.
-COOKIE_SECURE=0
+# Marks the session cookie Secure (HTTPS-only). Default 1 because these
+# deployments are served over HTTPS via the Cloudflare Tunnel. If you do the
+# INITIAL setup over plain http://LAN-IP:5000, set this to 0 temporarily, then
+# back to 1 once the HTTPS domain is live, and restart the service.
+COOKIE_SECURE=1
 TZ_OFFSET=$TZ_OFFSET
 SCHEDULER_TZ=$TZ_SYS
 FACE_DIR=$FACE_DIR

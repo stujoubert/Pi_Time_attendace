@@ -45,12 +45,27 @@
             onclick="clearPhoto()">✕</button>
     <input type="file" id="crew-photo" accept="image/*" capture="environment" style="display:none;" onchange="onPhoto(this)">
   </div>
+
+  {% if sites %}
+  <div style="margin-top:14px;">
+    <label for="site-select" style="display:block;font-size:0.85em;color:#555;margin-bottom:4px;font-weight:600;">
+      <i class="bi bi-geo-alt"></i> {{ T.gps_job_site if T.gps_job_site else 'Lugar de trabajo' }}
+    </label>
+    <select id="site-select" class="form-control">
+      <option value="">{{ T.gps_site_auto if T.gps_site_auto else 'Automático (más cercano)' }}</option>
+      {% for s in sites %}
+      <option value="{{ s.id }}">{{ s.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  {% endif %}
+
   <div style="display:flex;gap:12px;margin-top:12px;">
-    <button id="btn-in" class="btn" style="flex:1;padding:16px;font-size:1.05em;background:#0f5132;"
+    <button id="btn-in" class="btn" style="flex:1;padding:16px;font-size:1.05em;background:#0f5132;color:#fff;"
             onclick="teamCheckin('IN')">
       <i class="bi bi-box-arrow-in-right"></i> {{ T.gps_in if T.gps_in else 'ENTRADA' }}
     </button>
-    <button id="btn-out" class="btn" style="flex:1;padding:16px;font-size:1.05em;background:#842029;"
+    <button id="btn-out" class="btn" style="flex:1;padding:16px;font-size:1.05em;background:#842029;color:#fff;"
             onclick="teamCheckin('OUT')">
       <i class="bi bi-box-arrow-right"></i> {{ T.gps_out if T.gps_out else 'SALIDA' }}
     </button>
@@ -155,26 +170,31 @@ function sendTeam(payload){
       if(d.ok){ setTimeout(function(){ location.reload(); }, 1800); }
     });
 }
+function selectedSite(){
+  var el = document.getElementById('site-select');
+  return el ? el.value : '';
+}
 function teamCheckin(direction){
   var ids = Array.from(document.querySelectorAll('.emp-check:checked')).map(function(c){ return c.value; });
   if(!ids.length){
     setStatus('{{ T.gps_select_someone if T.gps_select_someone else "Select at least one employee." }}', '#842029');
     return;
   }
+  var siteId = selectedSite();
   setBusy(true);
   if(!navigator.geolocation || !window.isSecureContext){
-    sendTeam({direction: direction, employee_ids: ids})
+    sendTeam({direction: direction, employee_ids: ids, site_id: siteId})
       .catch(function(){ setBusy(false); setStatus('Error de red.', '#842029'); });
     return;
   }
   setStatus('{{ T.gps_locating if T.gps_locating else "Getting your location…" }}');
   navigator.geolocation.getCurrentPosition(function(pos){
-    sendTeam({direction: direction, employee_ids: ids,
+    sendTeam({direction: direction, employee_ids: ids, site_id: siteId,
               lat: pos.coords.latitude, lng: pos.coords.longitude,
               accuracy: pos.coords.accuracy})
       .catch(function(){ setBusy(false); setStatus('Error de red.', '#842029'); });
   }, function(){
-    sendTeam({direction: direction, employee_ids: ids})
+    sendTeam({direction: direction, employee_ids: ids, site_id: siteId})
       .catch(function(){ setBusy(false); setStatus('Error de red.', '#842029'); });
   }, {enableHighAccuracy:true, timeout:15000, maximumAge:0});
 }

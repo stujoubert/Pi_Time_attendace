@@ -1,0 +1,118 @@
+{% extends "layout.html" %}
+{% set prov_labels = {'b2':'Backblaze B2','s3':'S3-compatible (AWS, Wasabi, MinIO)','webdav':'WebDAV (NAS / Nextcloud / QNAP)','sftp':'SFTP'} %}
+{% block content %}
+
+<div class="card" style="max-width:760px;">
+  <div class="card-title"><i class="bi bi-download"></i> {{ T.backup_manual_title if T.backup_manual_title else 'Download a backup' }}</div>
+  <p style="color:var(--muted);font-size:13px;margin-top:0;">
+    {{ T.backup_manual_help if T.backup_manual_help else 'Download a consistent, compressed snapshot of the database right now.' }}
+  </p>
+  <a class="btn-sm btn-success" href="{{ url_for('backup.download') }}">
+    <i class="bi bi-download"></i> {{ T.backup_download_btn if T.backup_download_btn else 'Download backup' }}
+  </a>
+</div>
+
+<div class="card" style="max-width:760px;margin-top:16px;">
+  <div class="card-title"><i class="bi bi-cloud-plus"></i> {{ T.backup_add_title if T.backup_add_title else 'Add an offsite destination' }}</div>
+
+  {% if not rclone_ok %}
+    <div style="border-left:3px solid var(--danger,#e11d48);padding:8px 12px;font-size:13px;color:var(--muted);">
+      {{ T.backup_need_rclone if T.backup_need_rclone else 'One-time: install the uploader on the server with  sudo apt install -y rclone  then reload this page. After that, everything below is configured here.' }}
+    </div>
+  {% else %}
+  <p style="color:var(--muted);font-size:13px;margin-top:0;">
+    {{ T.backup_add_help if T.backup_add_help else 'Credentials are stored securely on the server, never shown again. Google Drive / Dropbox use a different sign-in and aren\'t available here — use Backblaze B2, S3, or your NAS.' }}
+  </p>
+  <form method="post" action="{{ url_for('backup.remote_create') }}">
+    <div class="form-row">
+      <label class="form-label">{{ T.backup_provider if T.backup_provider else 'Provider' }}</label>
+      <select name="provider" class="form-control" id="prov" onchange="provShow()">
+        {% for key, spec in providers.items() %}
+          <option value="{{ key }}">{{ prov_labels.get(key, key) }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-row">
+      <label class="form-label">{{ T.backup_name if T.backup_name else 'Name for this destination' }}</label>
+      <input type="text" name="name" class="form-control" placeholder="backup1" required>
+    </div>
+    {% for key, spec in providers.items() %}
+      <div class="prov-fields" data-prov="{{ key }}" style="display:none;">
+        {% for fkey, flabel in spec.fields %}
+          <div class="form-row">
+            <label class="form-label">{{ flabel }}</label>
+            <input {% if 'pass' in fkey or 'secret' in fkey or fkey=='key' %}type="password" autocomplete="new-password"{% else %}type="text"{% endif %}
+                   name="{{ fkey }}" class="form-control">
+          </div>
+        {% endfor %}
+      </div>
+    {% endfor %}
+    <button class="btn-sm btn-success" type="submit"><i class="bi bi-plus-lg"></i> {{ T.backup_add_btn if T.backup_add_btn else 'Save destination' }}</button>
+  </form>
+
+  {% if remotes %}
+    <div style="margin-top:14px;font-size:13px;">
+      <span style="color:var(--muted);">{{ T.backup_existing if T.backup_existing else 'Configured destinations:' }}</span>
+      {% for r in remotes %}
+        <form method="post" action="{{ url_for('backup.remote_delete') }}" style="display:inline-block;margin:4px 6px 0 0;">
+          <input type="hidden" name="name" value="{{ r[:-1] }}">
+          <code>{{ r }}</code>
+          <button class="btn-sm btn-ghost" type="submit" title="remove" style="padding:1px 6px;">✕</button>
+        </form>
+      {% endfor %}
+    </div>
+  {% endif %}
+  {% endif %}
+</div>
+
+<div class="card" style="max-width:760px;margin-top:16px;">
+  <div class="card-title"><i class="bi bi-cloud-arrow-up"></i> {{ T.backup_offsite_title if T.backup_offsite_title else 'Automatic offsite backup' }}</div>
+  <p style="color:var(--muted);font-size:13px;margin-top:0;">
+    {{ T.backup_offsite_help if T.backup_offsite_help else 'A nightly snapshot is uploaded to the destination below; copies older than the retention window are removed.' }}
+  </p>
+  <form method="post" action="{{ url_for('backup.save_settings') }}">
+    <label style="display:flex;gap:8px;align-items:center;cursor:pointer;margin-bottom:12px;">
+      <input type="checkbox" name="enabled" value="1" {% if enabled %}checked{% endif %}>
+      <strong>{{ T.backup_enable if T.backup_enable else 'Enable nightly offsite backup' }}</strong>
+    </label>
+    <div class="form-row">
+      <label class="form-label">{{ T.backup_remote_label if T.backup_remote_label else 'Destination (remote:folder)' }}</label>
+      <input type="text" name="remote" class="form-control" value="{{ remote }}"
+             placeholder="backup1:attendance-backups" list="remotes">
+      <datalist id="remotes">
+        {% for r in remotes %}<option value="{{ r }}attendance-backups">{% endfor %}
+      </datalist>
+    </div>
+    <div class="form-row">
+      <label class="form-label">{{ T.backup_retention_label if T.backup_retention_label else 'Keep backups for (days)' }}</label>
+      <input type="number" name="retention" class="form-control" min="0" value="{{ retention }}" style="max-width:120px;">
+    </div>
+    <button class="btn-sm btn-success" type="submit"><i class="bi bi-check-lg"></i> {{ T.save }}</button>
+  </form>
+
+  <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;">
+  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+    <form method="post" action="{{ url_for('backup.remote_test') }}"><input type="hidden" name="remote" value="{{ remote }}">
+      <button class="btn-sm btn-ghost" type="submit"><i class="bi bi-plug"></i> {{ T.backup_test if T.backup_test else 'Test connection' }}</button></form>
+    <form method="post" action="{{ url_for('backup.run_now') }}">
+      <button class="btn-sm btn-ghost" type="submit"><i class="bi bi-play-circle"></i> {{ T.backup_run_now if T.backup_run_now else 'Run backup now' }}</button></form>
+  </div>
+  {% if last_run %}
+    <p style="font-size:13px;margin-top:12px;">
+      <span style="color:var(--muted);">{{ T.backup_last_run if T.backup_last_run else 'Last run' }}:</span> {{ last_run }} — {{ last_status }}
+    </p>
+  {% endif %}
+</div>
+
+<script>
+function provShow(){
+  var p=document.getElementById('prov').value;
+  document.querySelectorAll('.prov-fields').forEach(function(d){
+    var on=d.getAttribute('data-prov')===p;
+    d.style.display=on?'block':'none';
+    d.querySelectorAll('input').forEach(function(i){ i.disabled=!on; });
+  });
+}
+provShow();
+</script>
+{% endblock %}

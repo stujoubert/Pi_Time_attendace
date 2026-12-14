@@ -33,10 +33,48 @@
 </style>
 {% endblock %}
 {% block content %}
+
+{% if pending %}
+<div class="card" style="border-left:4px solid #F59E0B;margin-bottom:14px;">
+  <div style="display:flex;align-items:center;gap:10px;">
+    <i class="bi bi-person-exclamation" style="font-size:20px;color:#F59E0B;"></i>
+    <div>
+      <div style="font-weight:600;">{{ pending }} {{ T.reg_awaiting }}</div>
+      <div style="font-size:12.5px;color:var(--muted);">{{ T.reg_awaiting_sub }}</div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<div class="card" style="margin-bottom:14px;">
+  <div class="card-title" style="margin-bottom:8px;">{{ T.distribute_logins or 'Send login details' }}</div>
+  <p style="font-size:13px;color:var(--muted);margin:0 0 12px;">
+    {{ T.distribute_hint or 'Set a shared default password, then email it to users who have an address, or print a sheet for those who don\'t. Everyone is asked to change it on first sign-in.' }}
+  </p>
+  <form method="post" action="{{ url_for('accounts.accounts_default_pw') }}"
+        style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
+    <label style="font-size:13px;font-weight:500;">{{ T.default_password or 'Default password' }}</label>
+    <input type="text" name="default_password" class="form-control" style="max-width:220px;"
+           placeholder="{{ T.default_password or 'Default password' }}" value="{{ default_pw or '' }}" required>
+    <button class="btn-sm btn-ghost" type="submit"><i class="bi bi-save"></i> {{ T.save_changes or 'Save' }}</button>
+  </form>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+    <form method="post" action="{{ url_for('accounts.accounts_send_login_all') }}"
+          onsubmit="return confirm('{{ T.send_login_all_confirm or 'Reset ALL active non-admin users to the default password and email those with an address?' }}')">
+      <button class="btn-sm btn-success" type="submit"><i class="bi bi-envelope"></i> {{ T.send_login_all or 'Email login to all' }}</button>
+    </form>
+    <a class="btn-sm btn-ghost" href="{{ url_for('accounts.accounts_login_sheet') }}" target="_blank">
+      <i class="bi bi-printer"></i> {{ T.login_sheet_open or 'Open login sheet' }}
+    </a>
+  </div>
+</div>
+
 <div class="card">
   <div class="card-header-row acc-header">
     <div class="card-title">{{ T.nav_accounts }}</div>
     <form method="post" action="{{ url_for('accounts.accounts_create') }}" class="acc-create-form">
+      <input name="first_name" class="form-control" placeholder="{{ T.reg_first_name }}">
+      <input name="last_name" class="form-control" placeholder="{{ T.reg_last_name }}">
       <input name="username" class="form-control" placeholder="{{ T.username }}" required>
       <input type="password" name="password" class="form-control" placeholder="{{ T.password }}" required>
       <select name="role" class="form-select" required id="acc-role">
@@ -66,20 +104,59 @@
   {# Desktop table #}
   <div class="acc-table-wrap">
   <table class="t">
-    <thead><tr><th>{{ T.username }}</th><th>{{ T.role }}</th><th>{{ T.status }}</th><th>{{ T.actions }}</th></tr></thead>
+    <thead><tr><th>{{ T.username }}</th><th>{{ T.reg_email_label }}</th><th>{{ T.role }}</th><th>{{ T.status }}</th><th>{{ T.actions }}</th></tr></thead>
     <tbody>
       {% for acc in accounts %}
-      <tr>
-        <td style="font-weight:500;">{{ acc.username }}</td>
+      <tr {% if not acc.active %}style="background:#FFFBEB;"{% endif %}>
+        <td style="font-weight:500;">
+          {% if acc.full_name %}{{ acc.full_name }}<br><span style="font-weight:400;font-size:12px;color:var(--muted);">{{ acc.username }}</span>{% else %}{{ acc.username }}{% endif %}
+          {% if acc.employee_id %}<br><span style="font-weight:400;font-size:11px;color:var(--muted);">#{{ acc.employee_id }}</span>{% endif %}
+        </td>
+        <td style="font-size:13px;">
+          {{ acc.email or '—' }}
+          {% if acc.email %}
+            {% if acc.email_verified %}
+              <span class="badge badge-green" title="Email verified"><i class="bi bi-patch-check"></i></span>
+            {% else %}
+              <span class="badge badge-gray" title="Email not verified yet"><i class="bi bi-hourglass-split"></i></span>
+            {% endif %}
+          {% endif %}
+        </td>
         <td><span class="badge badge-blue">{{ acc.role }}</span></td>
-        <td>{% if acc.active %}<span class="badge badge-green">{{ T.active }}</span>{% else %}<span class="badge badge-gray">{{ T.inactive }}</span>{% endif %}</td>
+        <td>{% if acc.active %}<span class="badge badge-green">{{ T.active }}</span>{% else %}<span class="badge badge-amber" style="background:#FEF3C7;color:#92400E;">{{ T.reg_pending }}</span>{% endif %}</td>
         <td>
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-            <button class="btn-sm btn-ghost" onclick="document.getElementById('rm{{ acc.id }}').style.display='flex'">{{ T.reset_password }}</button>
-            {% if acc.id != session.get('account_id') %}
+            {% if not acc.active and acc.id != session.get('account_id') %}
             <form method="post" action="{{ url_for('accounts.accounts_toggle', account_id=acc.id) }}" style="display:inline;">
-              <button class="btn-sm btn-ghost">{% if acc.active %}{{ T.deactivate }}{% else %}{{ T.activate }}{% endif %}</button>
+              <button class="btn-sm btn-success"><i class="bi bi-check-lg"></i> {{ T.reg_approve }}</button>
             </form>
+            <form method="post" action="{{ url_for('accounts.accounts_set_role', account_id=acc.id) }}" style="display:inline;">
+              <select name="role" class="form-select" style="width:auto;display:inline-block;padding:4px 8px;font-size:12px;">
+                <option value="viewer" {% if acc.role=='viewer' %}selected{% endif %}>{{ T.role_viewer }}</option>
+                <option value="manager" {% if acc.role=='manager' %}selected{% endif %}>{{ T.role_manager }}</option>
+                <option value="admin" {% if acc.role=='admin' %}selected{% endif %}>{{ T.role_admin }}</option>
+                <option value="employee" {% if acc.role=='employee' %}selected{% endif %}>{{ T.role_employee if T.role_employee else 'Employee' }}</option>
+                <option value="foreman" {% if acc.role=='foreman' %}selected{% endif %}>{{ T.role_foreman if T.role_foreman else 'Foreman' }}</option>
+              </select>
+              <button class="btn-sm btn-ghost" type="submit">{{ T.reg_set_role }}</button>
+            </form>
+            <form method="post" action="{{ url_for('accounts.accounts_delete', account_id=acc.id) }}" style="display:inline;"
+                  onsubmit="return confirm('{{ T.reg_reject_confirm }}')">
+              <button class="btn-sm btn-ghost" style="color:#DC2626;"><i class="bi bi-trash"></i> {{ T.reg_reject }}</button>
+            </form>
+            {% endif %}
+            <a class="btn-sm btn-ghost" href="{{ url_for('accounts.accounts_edit', account_id=acc.id) }}"><i class="bi bi-pencil"></i> {{ T.edit }}</a>
+            <button class="btn-sm btn-ghost" onclick="document.getElementById('rm{{ acc.id }}').style.display='flex'">{{ T.reset_password }}</button>
+            <form method="post" action="{{ url_for('accounts.accounts_send_login', account_id=acc.id) }}" style="display:inline;"
+                  onsubmit="return confirm('{{ T.send_login_confirm or 'Set this user to the default password and email their login (if they have an address)?' }}')">
+              <button class="btn-sm btn-ghost" type="submit"><i class="bi bi-envelope"></i> {{ T.send_login or 'Send login' }}</button>
+            </form>
+            {% if acc.id != session.get('account_id') %}
+            {% if acc.active %}
+            <form method="post" action="{{ url_for('accounts.accounts_toggle', account_id=acc.id) }}" style="display:inline;">
+              <button class="btn-sm btn-ghost">{{ T.deactivate }}</button>
+            </form>
+            {% endif %}
             {% else %}
             <span class="badge badge-gray">{{ T.current_user }}</span>
             {% endif %}
@@ -87,7 +164,7 @@
         </td>
       </tr>
       <tr id="rm{{ acc.id }}" style="display:none;background:#FEF9F0;">
-        <td colspan="4">
+        <td colspan="5">
           <form method="post" action="{{ url_for('accounts.accounts_reset', account_id=acc.id) }}"
                 class="acc-reset-form" style="display:flex;gap:8px;align-items:center;padding:8px 0;flex-wrap:wrap;">
             <span style="font-size:13px;font-weight:500;">{{ T.reset_password }}: {{ acc.username }}</span>
@@ -105,19 +182,56 @@
   {# Mobile cards #}
   <div class="acc-cards">
   {% for acc in accounts %}
-  <div class="acc-card">
+  <div class="acc-card" {% if not acc.active %}style="border-color:#F59E0B;"{% endif %}>
     <div class="acc-card-header">
       <div>
-        <div class="acc-card-name">{{ acc.username }}</div>
+        <div class="acc-card-name">{{ acc.full_name or acc.username }}</div>
+        {% if acc.full_name %}<div style="font-size:11px;color:var(--muted);">{{ acc.username }}</div>{% endif %}
         <span class="badge badge-blue">{{ acc.role }}</span>
+        {% if acc.employee_id %}<span class="badge badge-gray">#{{ acc.employee_id }}</span>{% endif %}
       </div>
-      {% if acc.active %}<span class="badge badge-green">{{ T.active }}</span>{% else %}<span class="badge badge-gray">{{ T.inactive }}</span>{% endif %}
+      {% if acc.active %}<span class="badge badge-green">{{ T.active }}</span>{% else %}<span class="badge badge-amber" style="background:#FEF3C7;color:#92400E;">{{ T.reg_pending }}</span>{% endif %}
     </div>
+    {% if acc.email %}
+    <div style="font-size:12.5px;color:var(--muted);margin-bottom:8px;">
+      {{ acc.email }}
+      {% if acc.email_verified %}<span class="badge badge-green"><i class="bi bi-patch-check"></i> {{ T.reg_verified }}</span>
+      {% else %}<span class="badge badge-gray"><i class="bi bi-hourglass-split"></i> {{ T.reg_unverified }}</span>{% endif %}
+    </div>
+    {% endif %}
+    {% if not acc.active and acc.id != session.get('account_id') %}
+    <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px;">
+      <form method="post" action="{{ url_for('accounts.accounts_set_role', account_id=acc.id) }}" style="display:flex;gap:6px;">
+        <select name="role" class="form-select" style="flex:1;font-size:13px;">
+          <option value="viewer" {% if acc.role=='viewer' %}selected{% endif %}>{{ T.role_viewer }}</option>
+          <option value="manager" {% if acc.role=='manager' %}selected{% endif %}>{{ T.role_manager }}</option>
+          <option value="admin" {% if acc.role=='admin' %}selected{% endif %}>{{ T.role_admin }}</option>
+          <option value="employee" {% if acc.role=='employee' %}selected{% endif %}>{{ T.role_employee if T.role_employee else 'Employee' }}</option>
+          <option value="foreman" {% if acc.role=='foreman' %}selected{% endif %}>{{ T.role_foreman if T.role_foreman else 'Foreman' }}</option>
+        </select>
+        <button class="btn-sm btn-ghost" type="submit">{{ T.reg_set_role }}</button>
+      </form>
+      <div style="display:flex;gap:6px;">
+        <form method="post" action="{{ url_for('accounts.accounts_toggle', account_id=acc.id) }}" style="flex:1;">
+          <button class="btn-sm btn-success" style="width:100%;"><i class="bi bi-check-lg"></i> {{ T.reg_approve }}</button>
+        </form>
+        <form method="post" action="{{ url_for('accounts.accounts_delete', account_id=acc.id) }}" style="flex:1;"
+              onsubmit="return confirm('{{ T.reg_reject_confirm }}')">
+          <button class="btn-sm btn-ghost" style="width:100%;color:#DC2626;"><i class="bi bi-trash"></i> {{ T.reg_reject }}</button>
+        </form>
+      </div>
+    </div>
+    {% endif %}
     <div class="acc-card-actions">
+      <a class="btn-sm btn-ghost" href="{{ url_for('accounts.accounts_edit', account_id=acc.id) }}"><i class="bi bi-pencil"></i> {{ T.edit }}</a>
       <button class="btn-sm btn-ghost" onclick="document.getElementById('mob-rm{{ acc.id }}').style.display=document.getElementById('mob-rm{{ acc.id }}').style.display=='none'?'block':'none'">{{ T.reset_password }}</button>
-      {% if acc.id != session.get('account_id') %}
+      <form method="post" action="{{ url_for('accounts.accounts_send_login', account_id=acc.id) }}" style="flex:1;"
+            onsubmit="return confirm('{{ T.send_login_confirm or 'Set this user to the default password and email their login (if they have an address)?' }}')">
+        <button class="btn-sm btn-ghost" type="submit" style="width:100%;"><i class="bi bi-envelope"></i> {{ T.send_login or 'Send login' }}</button>
+      </form>
+      {% if acc.id != session.get('account_id') and acc.active %}
       <form method="post" action="{{ url_for('accounts.accounts_toggle', account_id=acc.id) }}" style="flex:1;">
-        <button class="btn-sm btn-ghost" style="width:100%;">{% if acc.active %}{{ T.deactivate }}{% else %}{{ T.activate }}{% endif %}</button>
+        <button class="btn-sm btn-ghost" style="width:100%;">{{ T.deactivate }}</button>
       </form>
       {% endif %}
     </div>

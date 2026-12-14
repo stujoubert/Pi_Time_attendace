@@ -330,9 +330,11 @@ def team_page():
            WHERE gc.recorded_by = ?
            ORDER BY gc.timestamp DESC LIMIT 25""",
         (session.get("username"),)).fetchall()
+    sites = conn.execute(
+        "SELECT id, name FROM gps_sites WHERE active=1 ORDER BY name").fetchall()
     conn.close()
     return render_template("gps_team.html", employees=employees,
-                           recent=recent, crew_ids=crew_ids)
+                           recent=recent, crew_ids=crew_ids, sites=sites)
 
 
 @bp.route("/team", methods=["POST"])
@@ -373,14 +375,35 @@ def team_submit():
     site = dist = None
     within = False
     warn = None
+
+    # The foreman can explicitly pick the job site from a dropdown. When they
+    # do, that site is used instead of nearest-site auto-detection — field crews
+    # know where they are even when GPS is loose or the geofence doesn't match.
+    chosen = None
+    sel_site_id = data.get("site_id")
+    if sel_site_id:
+        try:
+            chosen = conn.execute(
+                "SELECT id, name, lat, lng, radius_m FROM gps_sites WHERE id=? AND active=1",
+                (int(sel_site_id),)).fetchone()
+        except (TypeError, ValueError):
+            chosen = None
+
     # Field crews routinely work at sites nobody registered, so being out of
     # zone (or having no matching site) is the normal case — record it with GPS
     # and flag it, don't interrupt. Only genuinely missing/poor location, where
     # there's nothing to audit against, asks for confirmation.
     if lat is None:
         warn = "No pudimos obtener la ubicación. ¿Registrar sin ubicación?"
+        # Still tag the chosen site so the record shows where the crew worked.
+        if chosen is not None:
+            site = chosen
     else:
-        site, dist = _nearest_site(conn, lat, lng)
+        if chosen is not None:
+            site = chosen
+            dist = haversine_m(lat, lng, chosen["lat"], chosen["lng"])
+        else:
+            site, dist = _nearest_site(conn, lat, lng)
         if accuracy is not None and accuracy > MAX_ACCURACY_M:
             warn = f"Señal GPS imprecisa (±{int(accuracy)} m). ¿Registrar de todas formas?"
         elif site is not None:
@@ -488,19 +511,39 @@ def enrolled_photo(employee_id):
 @login_required
 @role_required(*HR_ROLES)
 def admin_page():
-    """Sites management + map of recent check-ins."""
+    """Sites management + map of check-ins. The list under the map can be
+    filtered by date, geofence (site) and/or employee. With no filter it shows
+    the latest 100."""
+    day  = (request.args.get("date") or "").strip()
+    site = (request.args.get("site") or "").strip()
+    emp  = (request.args.get("emp") or "").strip()
     conn = get_conn()
     sites = conn.execute("SELECT * FROM gps_sites ORDER BY name").fetchall()
-    checkins = conn.execute(
-        """SELECT gc.*, gs.name AS site_name,
-                  COALESCE(u.name, gc.employee_id) AS emp_name
-           FROM gps_checkins gc
-           LEFT JOIN gps_sites gs ON gs.id = gc.site_id
-           LEFT JOIN users u ON u.employee_id = gc.employee_id
-           ORDER BY gc.timestamp DESC LIMIT 100""").fetchall()
+    emp_options = conn.execute(
+        """SELECT DISTINCT gc.employee_id, COALESCE(u.name, gc.employee_id) AS name
+           FROM gps_checkins gc LEFT JOIN users u ON u.employee_id = gc.employee_id
+           ORDER BY name""").fetchall()
+    base = """SELECT gc.*, gs.name AS site_name,
+                     COALESCE(u.name, gc.employee_id) AS emp_name
+              FROM gps_checkins gc
+              LEFT JOIN gps_sites gs ON gs.id = gc.site_id
+              LEFT JOIN users u ON u.employee_id = gc.employee_id"""
+    where, params = [], []
+    if day:
+        where.append("DATE(gc.timestamp)=?"); params.append(day)
+    if site:
+        where.append("gc.site_id=?"); params.append(site)
+    if emp:
+        where.append("gc.employee_id=?"); params.append(emp)
+    if where:
+        sql = base + " WHERE " + " AND ".join(where) + " ORDER BY gc.timestamp DESC LIMIT 2000"
+    else:
+        sql = base + " ORDER BY gc.timestamp DESC LIMIT 100"
+    checkins = conn.execute(sql, params).fetchall()
     conn.close()
     return render_template("gps_admin.html",
-                           sites=sites, checkins=checkins,
+                           sites=sites, checkins=checkins, emp_options=emp_options,
+                           selected_date=day, selected_site=site, selected_emp=emp,
                            sites_json=[dict(s) for s in sites],
                            checkins_json=[dict(c) for c in checkins])
 
@@ -535,6 +578,22 @@ def site_toggle(site_id):
     conn = get_conn()
     conn.execute("UPDATE gps_sites SET active = 1-active WHERE id=?", (site_id,))
     conn.commit(); conn.close()
+    return redirect(url_for("gps.admin_page"))
+
+
+@bp.route("/admin/sites/<int:site_id>/edit", methods=["POST"])
+@login_required
+@role_required(*HR_ROLES)
+def site_edit(site_id):
+    try:
+        radius = max(20, min(2000, int(request.form.get("radius_m"))))
+    except (TypeError, ValueError):
+        flash("Invalid radius — must be between 20 and 2000 m.", "danger")
+        return redirect(url_for("gps.admin_page"))
+    conn = get_conn()
+    conn.execute("UPDATE gps_sites SET radius_m=? WHERE id=?", (radius, site_id))
+    conn.commit(); conn.close()
+    flash("Radius updated.", "success")
     return redirect(url_for("gps.admin_page"))
 
 

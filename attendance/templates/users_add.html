@@ -15,22 +15,35 @@ function previewFace(inp){
     <div class="card-title">{{ T.add_user }}</div>
     <a href="{{ url_for('users.users_list') }}" class="btn-sm btn-ghost">← {{ T.back }}</a>
   </div>
+  {% if dup %}
+  <div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;padding:12px 14px;margin-bottom:14px;color:#92400E;font-size:13px;">
+    <i class="bi bi-exclamation-triangle"></i>
+    {{ T.dup_user_warn or 'An employee with this name already exists' }}:
+    <b>{{ dup.name }}</b> (#{{ dup.employee_id }}).
+    {{ T.dup_user_hint or 'If this is the same person, edit that record instead. If it is a different person, press Add anyway.' }}
+  </div>
+  {% endif %}
   <form method="post" action="{{ url_for('users.users_add') }}" enctype="multipart/form-data">
+    {% if dup %}<input type="hidden" name="confirm" value="1">{% endif %}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
       <div class="form-row">
         <label class="form-label">{{ T.employee_id }}</label>
         <input name="employee_id" class="form-control" value="{{ next_id }}" required>
       </div>
       <div class="form-row">
-        <label class="form-label">{{ T.name }}</label>
-        <input name="name" class="form-control" required>
+        <label class="form-label">{{ T.reg_first_name }}</label>
+        <input name="first_name" class="form-control" value="{{ first_name|default('') }}" required>
+      </div>
+      <div class="form-row">
+        <label class="form-label">{{ T.reg_last_name }}</label>
+        <input name="last_name" class="form-control" value="{{ last_name|default('') }}">
       </div>
       <div class="form-row">
         <label class="form-label">{{ T.department }}</label>
         <select name="department_id" class="form-select">
           <option value="">{{ T.no_department }}</option>
           {% for d in depts %}
-          <option value="{{ d.id }}">{{ d.name }}</option>
+          <option value="{{ d.id }}" {% if sel_dept and d.id|string == sel_dept|string %}selected{% endif %}>{{ d.name }}</option>
           {% endfor %}
         </select>
       </div>
@@ -45,7 +58,8 @@ function previewFace(inp){
         <img id="face-preview" style="display:none;margin-top:8px;height:110px;border-radius:8px;object-fit:cover;">
       </div>
 
-    <button class="btn-sm btn-success" type="submit"><i class="bi bi-check-lg"></i> {{ T.save }}</button>
+    <button class="btn-sm btn-success" type="submit"><i class="bi bi-check-lg"></i>
+      {% if dup %}{{ T.dup_add_anyway or 'Add anyway' }}{% else %}{{ T.save }}{% endif %}</button>
   </form>
 </div>
 {% endblock %}
