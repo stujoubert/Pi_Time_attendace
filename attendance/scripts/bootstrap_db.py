@@ -21,7 +21,8 @@ def main():
             password_hash TEXT NOT NULL,
             role          TEXT NOT NULL CHECK(role IN ('admin','manager','viewer','employee','foreman')),
             employee_id   TEXT,
-            active        INTEGER NOT NULL DEFAULT 1
+            active        INTEGER NOT NULL DEFAULT 1,
+            must_change_password INTEGER NOT NULL DEFAULT 0
         )
     """)
 

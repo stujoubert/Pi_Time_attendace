@@ -21,6 +21,10 @@ def _ensure_columns():
         return
     try:
         conn = sqlite3.connect(path, timeout=30)
+        # Autocommit: each migration statement persists on its own, so one that
+        # fails on a given platform can't roll back every other column/table
+        # (which is what silently broke fresh installs on Debian 13 / py3.13).
+        conn.isolation_level = None
         cur = conn.cursor()
         cols = {r[1] for r in cur.execute("PRAGMA table_info(devices)").fetchall()}
         if "profile" not in cols:
@@ -57,6 +61,24 @@ def _ensure_columns():
                 ALTER TABLE accounts_new RENAME TO accounts;
                 PRAGMA foreign_keys=ON;
             """)
+
+        # Self-registration support: email + verification columns on accounts.
+        # Re-read columns (the rebuild above may have just recreated the table).
+        acct_cols = {r[1] for r in cur.execute("PRAGMA table_info(accounts)").fetchall()}
+        if "email" not in acct_cols:
+            cur.execute("ALTER TABLE accounts ADD COLUMN email TEXT")
+        if "email_verified" not in acct_cols:
+            cur.execute("ALTER TABLE accounts ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0")
+        if "verify_token" not in acct_cols:
+            cur.execute("ALTER TABLE accounts ADD COLUMN verify_token TEXT")
+        if "created_at" not in acct_cols:
+            cur.execute("ALTER TABLE accounts ADD COLUMN created_at TEXT")
+        if "full_name" not in acct_cols:
+            cur.execute("ALTER TABLE accounts ADD COLUMN full_name TEXT")
+        # Force a password change on first login (set when an admin hands out
+        # the shared default password via "Send login details").
+        if "must_change_password" not in acct_cols:
+            cur.execute("ALTER TABLE accounts ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0")
 
         # Holiday module tables (no-op if they already exist)
         cur.execute("""
@@ -118,6 +140,96 @@ def _ensure_columns():
         usr_cols = {r[1] for r in cur.execute("PRAGMA table_info(users)").fetchall()}
         if "requires_production" not in usr_cols:
             cur.execute("ALTER TABLE users ADD COLUMN requires_production INTEGER NOT NULL DEFAULT 0")
+        # Extended employee profile fields.
+        if "phone" not in usr_cols:
+            cur.execute("ALTER TABLE users ADD COLUMN phone TEXT")
+        if "hire_date" not in usr_cols:
+            cur.execute("ALTER TABLE users ADD COLUMN hire_date TEXT")
+        if "position" not in usr_cols:
+            cur.execute("ALTER TABLE users ADD COLUMN position TEXT")
+        # Archived = removed from the active roster but kept on file (with their
+        # attendance records) for legal retention.
+        if "archived" not in usr_cols:
+            cur.execute("ALTER TABLE users ADD COLUMN archived INTEGER NOT NULL DEFAULT 0")
+        # Assigned / "home" job site (obra). A default only — employees who
+        # rotate still check in at whatever site they are physically at.
+        if "default_site_id" not in usr_cols:
+            cur.execute("ALTER TABLE users ADD COLUMN default_site_id INTEGER")
+        # Legacy single authorized-schedule PDF column (superseded by the
+        # employee_docs table below; kept so old data can be migrated).
+        if "schedule_doc_path" not in usr_cols:
+            cur.execute("ALTER TABLE users ADD COLUMN schedule_doc_path TEXT")
+
+        # Employee file (expediente): any number of documents per employee.
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS employee_docs (
+                id           INTEGER PRIMARY KEY AUTOINCREMENT,
+                employee_id  TEXT NOT NULL,
+                doc_type     TEXT,
+                title        TEXT,
+                stored_name  TEXT NOT NULL,
+                content_type TEXT,
+                uploaded_at  TEXT DEFAULT (datetime('now')),
+                uploaded_by  TEXT
+            )
+        """)
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_empdocs_emp ON employee_docs(employee_id)")
+
+        # Biometric/privacy consent (one acceptance per account per version).
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS consents (
+                id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                account_id  INTEGER,
+                employee_id TEXT,
+                version     TEXT NOT NULL,
+                signature   TEXT,
+                accepted_at TEXT DEFAULT (datetime('now')),
+                ip          TEXT,
+                user_agent  TEXT,
+                UNIQUE(account_id, version)
+            )
+        """)
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_consents_acct ON consents(account_id)")
+
+        # Web Push subscriptions (one per browser/device the user opts in on).
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS push_subscriptions (
+                id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                account_id  INTEGER,
+                employee_id TEXT,
+                endpoint    TEXT NOT NULL UNIQUE,
+                p256dh      TEXT NOT NULL,
+                auth        TEXT NOT NULL,
+                created_at  TEXT DEFAULT (datetime('now')),
+                last_ok     TEXT
+            )
+        """)
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_push_emp ON push_subscriptions(employee_id)")
+        # One-shot guard so a given reminder is sent at most once per day.
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS reminder_log (
+                employee_id TEXT NOT NULL,
+                local_date  TEXT NOT NULL,
+                kind        TEXT NOT NULL,
+                sent_at     TEXT DEFAULT (datetime('now')),
+                PRIMARY KEY (employee_id, local_date, kind)
+            )
+        """)
+        # One-time migration of the legacy single schedule PDF into the list.
+        try:
+            for emp_id, sdp in cur.execute(
+                "SELECT employee_id, schedule_doc_path FROM users "
+                "WHERE schedule_doc_path IS NOT NULL AND schedule_doc_path <> ''").fetchall():
+                already = cur.execute(
+                    "SELECT 1 FROM employee_docs WHERE employee_id=? AND stored_name=?",
+                    (emp_id, sdp)).fetchone()
+                if not already:
+                    cur.execute(
+                        "INSERT INTO employee_docs (employee_id, doc_type, stored_name, content_type) "
+                        "VALUES (?,?,?,?)", (emp_id, "horario", sdp, "application/pdf"))
+                cur.execute("UPDATE users SET schedule_doc_path=NULL WHERE employee_id=?", (emp_id,))
+        except Exception:
+            pass
         cur.execute("""
             CREATE TABLE IF NOT EXISTS holiday_allowance (
                 employee_id TEXT NOT NULL,
@@ -168,9 +280,11 @@ def _ensure_columns():
 
         conn.commit()
         conn.close()
-    except Exception:
-        # Never let a migration failure block startup
-        pass
+    except Exception as _e:
+        # Never let a migration failure block startup — but log it (don't
+        # swallow silently) so a broken column add is visible in the journal.
+        # With autocommit above, everything applied before the failure persists.
+        print(f"[WARN] _ensure_columns stopped early: {_e}")
 
 
 def get_conn():
