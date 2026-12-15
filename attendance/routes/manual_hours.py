@@ -94,17 +94,21 @@ def manual_page():
 def manual_template():
     import openpyxl
     from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+    from openpyxl.worksheet.datavalidation import DataValidation
 
     conn = get_conn()
     emps = conn.execute(
         "SELECT employee_id, name FROM users WHERE COALESCE(is_active,1)=1 "
         "ORDER BY CAST(employee_id AS INTEGER), employee_id").fetchall()
+    dev_names = [r["name"] for r in conn.execute(
+        "SELECT name FROM devices WHERE COALESCE(active,1)=1 AND name IS NOT NULL "
+        "AND name <> ? ORDER BY name", (MANUAL_DEVICE_NAME,)).fetchall() if r["name"]]
     conn.close()
 
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "Horas"
-    headers = ["Employee ID", "Name", "Date (YYYY-MM-DD)", "In (HH:MM)", "Out (HH:MM)"]
+    headers = ["Employee ID", "Name", "Device", "Date (YYYY-MM-DD)", "In (HH:MM)", "Out (HH:MM)"]
     fill = PatternFill("solid", fgColor="1F2937")
     thin = Side(style="thin", color="D1D5DB")
     border = Border(left=thin, right=thin, top=thin, bottom=thin)
@@ -114,27 +118,37 @@ def manual_template():
         cell.fill = fill
         cell.alignment = Alignment(horizontal="center")
         cell.border = border
-    widths = [14, 28, 20, 14, 14]
+    widths = [14, 26, 22, 20, 14, 14]
     for c, w in enumerate(widths, 1):
         ws.column_dimensions[chr(64 + c)].width = w
 
+    NROWS = len(emps) + 20
     # One starter row per active employee (ID + name pre-filled). Add rows for
     # more days by copying a line and changing the date.
     r = 2
     for e in emps:
         ws.cell(r, 1, e["employee_id"])
         ws.cell(r, 2, e["name"] or "")
-        for c in range(3, 6):
-            ws.cell(r, c).border = border
-        ws.cell(r, 1).border = border
-        ws.cell(r, 2).border = border
         r += 1
-    # Leave some blank bordered rows for ad-hoc additions.
-    for _ in range(20):
-        for c in range(1, 6):
-            ws.cell(r, c).border = border
-        r += 1
+    for rr in range(2, 2 + NROWS):
+        for c in range(1, 7):
+            ws.cell(rr, c).border = border
     ws.freeze_panes = "A2"
+
+    # Device dropdown (column C): pick which terminal each row is filed under,
+    # so manual entries read like normal punches. Kept on a hidden sheet so it
+    # handles any number of devices and names with special characters.
+    if dev_names:
+        dvsheet = wb.create_sheet("Devices")
+        dvsheet.sheet_state = "hidden"
+        for i, nm in enumerate(dev_names, 1):
+            dvsheet.cell(i, 1, nm)
+        dv = DataValidation(
+            type="list",
+            formula1=f"Devices!$A$1:$A${len(dev_names)}",
+            allow_blank=True)
+        ws.add_data_validation(dv)
+        dv.add(f"C2:C{1 + NROWS}")
 
     buf = io.BytesIO()
     wb.save(buf)
@@ -162,13 +176,24 @@ def manual_import():
         return redirect(url_for("manual_hours.manual_page"))
 
     ws = wb.active
-    # Group by (employee, date): the file is authoritative for every day it
-    # lists, so each listed day is wiped (all punches, any device) and rebuilt
-    # from the file. Days/employees not in the file are left untouched.
-    by_day, skipped = {}, 0
+    # Map active device names -> id (case-insensitive) so each row can be filed
+    # under a real terminal and read like a normal punch.
+    conn = get_conn()
+    dev_by_name = {(r["name"] or "").strip().lower(): r["id"]
+                   for r in conn.execute("SELECT id, name FROM devices").fetchall()
+                   if (r["name"] or "").strip()}
+    conn.close()
+
+    # The file is authoritative for every (employee, day) it lists: each such
+    # day is wiped (all punches, any device) and rebuilt. Rows are filed under
+    # the chosen device; blank/unknown device falls back to the hidden capture
+    # device. Days/employees not in the file are left untouched.
+    days = set()                 # (emp, date) to wipe
+    per_device = {}              # device_id (or None) -> [event dicts]
+    skipped = 0
     for row in ws.iter_rows(min_row=2, values_only=True):
-        cells = (list(row) + [None] * 5)[:5]
-        emp, name, d, tin, tout = cells
+        cells = (list(row) + [None] * 6)[:6]
+        emp, name, dev_name, d, tin, tout = cells
         if all(x is None or str(x).strip() == "" for x in cells):
             continue  # genuinely blank line
         emp = str(emp).strip() if emp is not None else ""
@@ -178,39 +203,41 @@ def manual_import():
             skipped += 1
             continue
         nm = str(name or "").strip()
-        slot = by_day.setdefault((emp, d_s), {"name": nm, "events": []})
-        if nm and not slot["name"]:
-            slot["name"] = nm
+        dev_id = dev_by_name.get((str(dev_name).strip().lower()) if dev_name else "")
+        days.add((emp, d_s))
+        tgt = per_device.setdefault(dev_id, [])
         if ti:
-            slot["events"].append({"employeeNoString": emp, "name": slot["name"],
-                                   "time": f"{d_s}T{ti}:00", "attendanceStatus": "checkIn"})
+            tgt.append({"employeeNoString": emp, "name": nm,
+                        "time": f"{d_s}T{ti}:00", "attendanceStatus": "checkIn"})
         if to:
-            slot["events"].append({"employeeNoString": emp, "name": slot["name"],
-                                   "time": f"{d_s}T{to}:00", "attendanceStatus": "checkOut"})
+            tgt.append({"employeeNoString": emp, "name": nm,
+                        "time": f"{d_s}T{to}:00", "attendanceStatus": "checkOut"})
 
-    if not by_day:
+    if not days:
         flash(T.get("manual_none", "No valid rows found to import."), "warning")
         return redirect(url_for("manual_hours.manual_page"))
 
     conn = get_conn()
-    dev = _manual_device_id(conn)
     # Wipe every listed (employee, day) across ALL devices — the file wins.
     replaced = 0
-    for emp, d_s in by_day:
+    for emp, d_s in days:
         cur = conn.execute(
             "DELETE FROM events WHERE employee_id=? AND substr(timestamp,1,10)=?",
             (emp, d_s))
         replaced += cur.rowcount
     conn.commit()
+    # Only materialise the fallback capture device if some row needs it.
+    fallback = _manual_device_id(conn) if None in per_device else None
     conn.close()
 
     # Rebuild from the file (store_events also auto-creates unknown employees).
-    all_events = [e for slot in by_day.values() for e in slot["events"]]
-    stored = store_events(dev, all_events)
+    stored = 0
+    for dev_id, events in per_device.items():
+        stored += store_events(dev_id if dev_id is not None else fallback, events)
 
     msg = T.get("manual_done2",
                 "Updated {days} day(s): replaced {replaced} old punch(es), wrote {stored}.").format(
-        days=len(by_day), replaced=replaced, stored=stored)
+        days=len(days), replaced=replaced, stored=stored)
     if skipped:
         msg += " " + T.get("manual_skipped", "{n} rows skipped (missing date or times).").format(n=skipped)
     flash(msg, "success")
