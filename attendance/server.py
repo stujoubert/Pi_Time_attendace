@@ -168,6 +168,7 @@ from routes.push          import bp as push_bp
 from routes.hik_push      import bp as hik_push_bp
 from routes.manual_hours  import bp as manual_hours_bp
 from routes.backup        import bp as backup_bp
+from routes.lft_export     import bp as reportes_bp
 
 app.register_blueprint(auth_bp)
 app.register_blueprint(attendance_bp)
@@ -190,6 +191,7 @@ app.register_blueprint(push_bp)
 app.register_blueprint(hik_push_bp)
 app.register_blueprint(manual_hours_bp)
 app.register_blueprint(backup_bp)
+app.register_blueprint(reportes_bp)
 
 @app.route("/")
 def index():

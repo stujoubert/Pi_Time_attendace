@@ -81,6 +81,21 @@
       </select>
     </div>
   </form>
+  {% if period_type=='catorcena' %}
+  <form method="post" action="{{ url_for('nomina.set_anchor') }}"
+        style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-top:12px;
+               border-top:1px solid var(--border);padding-top:12px;">
+    <input type="hidden" name="year" value="{{ year }}">
+    <div>
+      <label class="form-label">{{ T.nomina_anchor_label if T.nomina_anchor_label else 'Inicio de catorcena (ancla)' }}</label>
+      <input type="date" name="catorcena_anchor" value="{{ catorcena_anchor }}" class="form-select" style="width:auto;">
+    </div>
+    <button class="btn-sm btn-success" type="submit">{{ T.save }}</button>
+    <span style="color:var(--muted);font-size:12px;align-self:center;max-width:420px;">
+      {{ T.nomina_anchor_help if T.nomina_anchor_help else 'Define el día de inicio de un periodo; los cortes se cuentan cada 14 días desde esa fecha.' }}
+    </span>
+  </form>
+  {% endif %}
 </div>
 
 {% if selected_period %}

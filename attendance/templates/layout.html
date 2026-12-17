@@ -381,6 +381,10 @@ code { font-family:'DM Mono', monospace; background:#F3F4F6; padding:1px 6px; bo
        href="{{ url_for('noi_export.export_page') }}">
       <i class="bi bi-box-arrow-up"></i> {{ T.nav_noi_export if T.nav_noi_export else 'Export NOI' }}
     </a>
+    <a class="nav-item {% if request.path.startswith('/reportes') %}active{% endif %}"
+       href="{{ url_for('reportes.index') }}">
+      <i class="bi bi-file-earmark-arrow-down"></i> {{ T.nav_reportes if T.nav_reportes else 'Reportes LFT' }}
+    </a>
     {% if company and company.holidays_enabled %}
     <a class="nav-item {% if request.path.startswith('/holidays') %}active{% endif %}"
        href="{{ url_for('holidays.hr_queue') }}">

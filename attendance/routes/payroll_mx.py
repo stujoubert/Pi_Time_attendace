@@ -11,7 +11,7 @@ Mexican payroll UI routes:
 from flask import Blueprint, render_template, request, redirect, url_for, \
     flash, send_file, g
 from datetime import date, datetime
-from db import get_conn
+from db import get_conn, get_setting, set_setting
 from authz import login_required, role_required
 from services.payroll_mx import (
     get_quincena_bounds, get_catorcena_bounds, list_periods,
@@ -34,8 +34,12 @@ def nomina_index():
     ptype = request.args.get("period_type", "quincena")
     pid   = request.args.get("period_id")
 
+    # Catorcena cuts count in 14-day cycles from a configurable anchor date,
+    # so payroll cutoffs line up with the client's pay calendar. Same setting
+    # the Semanal/Payroll view uses, so both agree.
+    anchor = get_setting("catorcena_anchor", "2024-01-01")
     periods_q = list_periods("quincena",  year)
-    periods_c = list_periods("catorcena", year)
+    periods_c = list_periods("catorcena", year, anchor)
 
     selected_period = None
     results = []
@@ -66,8 +70,25 @@ def nomina_index():
     return render_template("nomina.html", T=T,
         year=year, period_type=ptype,
         periods_q=periods_q, periods_c=periods_c,
+        catorcena_anchor=anchor,
         selected_period=selected_period, selected_pid=pid,
         results=results, totals=totals)
+
+
+@bp.route("/set-anchor", methods=["POST"])
+@login_required
+@role_required("admin")
+def set_anchor():
+    """Save the catorcena anchor date so pay-period cuts line up everywhere."""
+    val = (request.form.get("catorcena_anchor") or "").strip()
+    try:
+        date.fromisoformat(val)            # validate YYYY-MM-DD
+        set_setting("catorcena_anchor", val)
+        flash(g.T.get("nomina_anchor_saved", "Catorcena start date saved."), "success")
+    except ValueError:
+        flash(g.T.get("nomina_anchor_bad", "Invalid date."), "danger")
+    return redirect(url_for("nomina.nomina_index",
+                            year=request.form.get("year"), period_type="catorcena"))
 
 
 # ── Employee payroll config ───────────────────────────────────────────────────

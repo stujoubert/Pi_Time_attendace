@@ -1,0 +1,91 @@
+{% extends "layout.html" %}
+{% block page_title %}{{ T.rep_title if T.rep_title else 'Reportes' }}{% endblock %}
+{% block content %}
+<style>
+  .rep-wrap { max-width: 920px; }
+  .rep-filter { display:flex; gap:14px; flex-wrap:wrap; align-items:flex-end;
+                background:var(--card,#fff); border:1px solid var(--border,#e2e8f0);
+                border-radius:12px; padding:16px; margin-bottom:18px; }
+  .rep-filter .f { display:flex; flex-direction:column; gap:4px; }
+  .rep-card { background:var(--card,#fff); border:1px solid var(--border,#e2e8f0);
+              border-radius:12px; padding:16px 18px; margin-bottom:14px; }
+  .rep-card h3 { margin:0 0 2px; font-size:15px; }
+  .rep-card p { margin:0 0 12px; font-size:12.5px; color:var(--muted,#64748b); }
+  .rep-btns { display:flex; gap:8px; flex-wrap:wrap; }
+  .rep-btns button { cursor:pointer; }
+  .lft-note { font-size:12px; color:var(--muted,#64748b); border-left:3px solid #1E293B;
+              padding:8px 12px; margin:0 0 18px; background:var(--muted-bg,#f8fafc); border-radius:6px; }
+</style>
+
+<div class="rep-wrap">
+
+  <p class="lft-note">
+    {{ T.rep_lft_note if T.rep_lft_note else
+       'Registro electrónico de jornada — LFT Art. 132 fr. XXXIV. Descarga en JSON, CSV o PDF para entregar a la autoridad cuando lo requiera.' }}
+  </p>
+
+  <form method="get" action="{{ url_for('reportes.export') }}">
+    <div class="rep-filter">
+      <div class="f">
+        <label class="form-label">{{ T.rep_from if T.rep_from else 'Desde' }}</label>
+        <input type="date" name="start" value="{{ start }}" class="form-select" required>
+      </div>
+      <div class="f">
+        <label class="form-label">{{ T.rep_to if T.rep_to else 'Hasta' }}</label>
+        <input type="date" name="end" value="{{ end }}" class="form-select" required>
+      </div>
+      <div class="f">
+        <label class="form-label">{{ T.rep_employee if T.rep_employee else 'Empleado' }}</label>
+        <select name="user" class="form-select">
+          <option value="">{{ T.rep_all if T.rep_all else 'Todos' }}</option>
+          {% for u in users %}
+          <option value="{{ u.employee_id }}" {% if selected_user==u.employee_id|string %}selected{% endif %}>
+            {{ u.name }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="f">
+        <label class="form-label">{{ T.rep_period_type if T.rep_period_type else 'Tipo de periodo (nómina)' }}</label>
+        <select name="period_type" class="form-select">
+          <option value="quincena">{{ T.nomina_quincena if T.nomina_quincena else 'Quincena' }}</option>
+          <option value="catorcena">{{ T.nomina_catorcena if T.nomina_catorcena else 'Catorcena' }}</option>
+        </select>
+      </div>
+    </div>
+
+    {# ── Report 1: Registro de jornada ── #}
+    <div class="rep-card">
+      <h3>{{ T.rep_registro if T.rep_registro else 'Registro de jornada' }}</h3>
+      <p>{{ T.rep_registro_desc if T.rep_registro_desc else 'Entrada, salida y horas por empleado y por día.' }}</p>
+      <div class="rep-btns">
+        <button name="go" value="registro:json" class="btn-sm btn-ghost"><i class="bi bi-filetype-json"></i> JSON</button>
+        <button name="go" value="registro:csv"  class="btn-sm btn-ghost"><i class="bi bi-filetype-csv"></i> CSV</button>
+        <button name="go" value="registro:pdf"  class="btn-sm btn-ghost-blue"><i class="bi bi-filetype-pdf"></i> PDF</button>
+      </div>
+    </div>
+
+    {# ── Report 2: Resumen de horas ── #}
+    <div class="rep-card">
+      <h3>{{ T.rep_resumen if T.rep_resumen else 'Resumen de horas' }}</h3>
+      <p>{{ T.rep_resumen_desc if T.rep_resumen_desc else 'Totales de días y horas por empleado en el periodo.' }}</p>
+      <div class="rep-btns">
+        <button name="go" value="resumen:json" class="btn-sm btn-ghost"><i class="bi bi-filetype-json"></i> JSON</button>
+        <button name="go" value="resumen:csv"  class="btn-sm btn-ghost"><i class="bi bi-filetype-csv"></i> CSV</button>
+        <button name="go" value="resumen:pdf"  class="btn-sm btn-ghost-blue"><i class="bi bi-filetype-pdf"></i> PDF</button>
+      </div>
+    </div>
+
+    {# ── Report 3: Nómina ── #}
+    <div class="rep-card">
+      <h3>{{ T.rep_nomina if T.rep_nomina else 'Nómina' }}</h3>
+      <p>{{ T.rep_nomina_desc if T.rep_nomina_desc else 'Cálculo de nómina por empleado en el periodo seleccionado.' }}</p>
+      <div class="rep-btns">
+        <button name="go" value="nomina:json" class="btn-sm btn-ghost"><i class="bi bi-filetype-json"></i> JSON</button>
+        <button name="go" value="nomina:csv"  class="btn-sm btn-ghost"><i class="bi bi-filetype-csv"></i> CSV</button>
+        <button name="go" value="nomina:pdf"  class="btn-sm btn-ghost-blue"><i class="bi bi-filetype-pdf"></i> PDF</button>
+      </div>
+    </div>
+  </form>
+</div>
+{% endblock %}
