@@ -1,0 +1,7 @@
+
+# archives, backups, caches
+*.tgz
+*.zip
+attendance.bak-*/
+__pycache__/
+*.pyc
