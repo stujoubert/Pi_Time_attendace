@@ -448,8 +448,8 @@ def get_device_face_status() -> list:
                 "users_on_device": len(users_on_device),
                 "faces_on_device": len(faces_on_device),
                 "db_users":        len(db_employees),
-                "missing_users":   sorted(missing_users, key=lambda x: int(x) if x.isdigit() else x),
-                "missing_faces":   sorted(missing_faces, key=lambda x: int(x) if x.isdigit() else x),
+                "missing_users":   sorted(missing_users, key=lambda x: (0, int(x)) if str(x).isdigit() else (1, str(x))),
+                "missing_faces":   sorted(missing_faces, key=lambda x: (0, int(x)) if str(x).isdigit() else (1, str(x))),
             })
         except Exception as e:
             results.append({"id": d["id"], "name": d["name"], "ok": False, "error": str(e)})

@@ -239,7 +239,7 @@ def export_weekly_fifo(start_date: date, end_date: date,
 
     # Data rows
     row = 4
-    for emp_id in sorted(data, key=lambda x: int(x) if x.isdigit() else x):
+    for emp_id in sorted(data, key=lambda x: (0, int(x)) if str(x).isdigit() else (1, str(x))):
         rec = data[emp_id]
         emp_sched = schedules.get(str(emp_id), {})
         ws.cell(row, 1, emp_id)
