@@ -27,7 +27,54 @@
     <a class="btn-sm btn-success" href="{{ url_for('noi_export.download_vacaciones', start=start, end=end) }}">
       <i class="bi bi-file-earmark-excel"></i> {{ T.noi_dl_vacaciones if T.noi_dl_vacaciones else 'Download vacaciones' }}
     </a>
+    <a class="btn-sm btn-ghost-blue" href="{{ url_for('noi_export.download_incidencias_txt', start=start, end=end) }}">
+      <i class="bi bi-filetype-txt"></i> {{ T.noi_dl_txt if T.noi_dl_txt else 'Descargar incidencias (TXT)' }}
+    </a>
   </div>
+
+  {# ── TXT config: claves NOI + separador + codificación ── #}
+  <details style="margin-top:16px;border-top:1px solid var(--border,#e2e8f0);padding-top:12px;">
+    <summary style="cursor:pointer;font-size:0.9em;font-weight:600;">
+      {{ T.noi_txt_cfg_title if T.noi_txt_cfg_title else 'Configuración del TXT (claves NOI)' }}
+    </summary>
+    <p style="color:#666;font-size:0.82em;margin:8px 0 12px;">
+      {{ T.noi_txt_cfg_help if T.noi_txt_cfg_help else 'El TXT genera una línea por incidencia: número de empleado, clave y días. Ajusta las claves para que coincidan con tu catálogo de incidencias en Aspel NOI.' }}
+    </p>
+    <form method="post" action="{{ url_for('noi_export.save_config') }}"
+          style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;">
+      <input type="hidden" name="start" value="{{ start }}">
+      <input type="hidden" name="end" value="{{ end }}">
+      <div class="form-row">
+        <label class="form-label">{{ T.noi_clave_falta if T.noi_clave_falta else 'Clave falta' }}</label>
+        <input type="text" name="clave_falta" class="form-control" style="width:120px;" value="{{ txt_cfg.clave_falta }}">
+      </div>
+      <div class="form-row">
+        <label class="form-label">{{ T.noi_clave_retardo if T.noi_clave_retardo else 'Clave retardo' }}</label>
+        <input type="text" name="clave_retardo" class="form-control" style="width:120px;" value="{{ txt_cfg.clave_retardo }}">
+      </div>
+      <div class="form-row">
+        <label class="form-label">{{ T.noi_clave_vacaciones if T.noi_clave_vacaciones else 'Clave vacaciones' }}</label>
+        <input type="text" name="clave_vacaciones" class="form-control" style="width:140px;" value="{{ txt_cfg.clave_vacaciones }}">
+      </div>
+      <div class="form-row">
+        <label class="form-label">{{ T.noi_txt_delim if T.noi_txt_delim else 'Separador' }}</label>
+        <select name="delim" class="form-control" style="width:130px;">
+          <option value="coma"        {% if txt_cfg.delim=='coma' %}selected{% endif %}>, (coma)</option>
+          <option value="punto_coma"  {% if txt_cfg.delim=='punto_coma' %}selected{% endif %}>; (punto y coma)</option>
+          <option value="pipe"        {% if txt_cfg.delim=='pipe' %}selected{% endif %}>| (pipe)</option>
+          <option value="tab"         {% if txt_cfg.delim=='tab' %}selected{% endif %}>Tab</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label class="form-label">{{ T.noi_txt_encoding if T.noi_txt_encoding else 'Codificación' }}</label>
+        <select name="encoding" class="form-control" style="width:130px;">
+          <option value="latin-1" {% if txt_cfg.encoding=='latin-1' %}selected{% endif %}>ANSI (latin-1)</option>
+          <option value="utf-8"   {% if txt_cfg.encoding=='utf-8' %}selected{% endif %}>UTF-8</option>
+        </select>
+      </div>
+      <button class="btn-sm btn-success" type="submit"><i class="bi bi-save"></i> {{ T.save }}</button>
+    </form>
+  </details>
 </div>
 
 <div class="card" style="margin-bottom:18px;">

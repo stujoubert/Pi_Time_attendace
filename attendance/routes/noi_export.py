@@ -42,7 +42,8 @@ def export_page():
     start, end = _parse_period()
     if not start:
         start, end = _default_period()
-    from services.noi_export import compute_period_summary, vacation_rows
+    from services.noi_export import (compute_period_summary, vacation_rows,
+                                     noi_txt_config)
     summary = compute_period_summary(start, end)
     vacations = vacation_rows(start, end)
     totals = {
@@ -52,7 +53,45 @@ def export_page():
     }
     return render_template("noi_export.html",
                            start=start.isoformat(), end=end.isoformat(),
-                           summary=summary, vacations=vacations, totals=totals)
+                           summary=summary, vacations=vacations, totals=totals,
+                           txt_cfg=noi_txt_config())
+
+
+@bp.route("/incidencias.txt")
+@login_required
+@role_required("admin", "manager")
+def download_incidencias_txt():
+    start, end = _parse_period()
+    if not start:
+        flash("Invalid period.", "danger")
+        return redirect(url_for("noi_export.export_page"))
+    from services.noi_export import build_incidencias_txt
+    buf = build_incidencias_txt(start, end)
+    fname = f"NOI_incidencias_{start.isoformat()}_{end.isoformat()}.txt"
+    return send_file(buf, as_attachment=True, download_name=fname,
+                     mimetype="text/plain")
+
+
+@bp.route("/config", methods=["POST"])
+@login_required
+@role_required("admin", "manager")
+def save_config():
+    from db import set_setting
+    mapping = {
+        "noi_clave_falta":      "clave_falta",
+        "noi_clave_retardo":    "clave_retardo",
+        "noi_clave_vacaciones": "clave_vacaciones",
+        "noi_txt_delim":        "delim",
+        "noi_txt_encoding":     "encoding",
+    }
+    for setting_key, field in mapping.items():
+        val = request.form.get(field)
+        if val is not None:
+            set_setting(setting_key, val.strip())
+    flash("Configuración TXT guardada.", "success")
+    return redirect(url_for("noi_export.export_page",
+                            start=request.form.get("start"),
+                            end=request.form.get("end")))
 
 
 @bp.route("/incidencias.xlsx")
